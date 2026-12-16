@@ -1,0 +1,2584 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QuickDSR - Fast Daily Sales Register</title>
+  <!-- Google Font: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet" />
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+  <!-- React 18 & Babel Standalone -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+</head>
+<body class="bg-slate-100 text-slate-900 font-sans antialiased">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useMemo, useRef } = React;
+
+    // ============================================================================
+    // 1. INLINE SVG ICONS
+    // ============================================================================
+    const Icon = ({ children, className = "w-4 h-4" }) => (
+      <svg
+        xmlns="http://www.w3.org/2000/svg"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className={className}
+      >
+        {children}
+      </svg>
+    );
+
+    const FuelIcon = ({ className }) => (
+      <Icon className={className}>
+        <line x1="3" y1="22" x2="15" y2="22" />
+        <line x1="4" y1="9" x2="14" y2="9" />
+        <path d="M14 22V4a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v18" />
+        <path d="M14 13h2a2 2 0 0 1 2 2v2a2 2 0 0 0 2 2a2 2 0 0 0 2-2V9.83a2 2 0 0 0-.59-1.42L18 5" />
+      </Icon>
+    );
+
+    const ZapIcon = ({ className }) => (
+      <Icon className={className}>
+        <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+      </Icon>
+    );
+
+    const TableIcon = ({ className }) => (
+      <Icon className={className}>
+        <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+        <line x1="3" y1="9" x2="21" y2="9" />
+        <line x1="3" y1="15" x2="21" y2="15" />
+        <line x1="9" y1="9" x2="9" y2="21" />
+      </Icon>
+    );
+
+    const GaugeIcon = ({ className }) => (
+      <Icon className={className}>
+        <path d="m12 14 4-4" />
+        <path d="M3.34 19a10 10 0 1 1 17.32 0" />
+      </Icon>
+    );
+
+    const FileSpreadsheetIcon = ({ className }) => (
+      <Icon className={className}>
+        <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z" />
+        <polyline points="14 2 14 8 20 8" />
+        <path d="M8 13h2" />
+        <path d="M8 17h2" />
+        <path d="M14 13h2" />
+        <path d="M14 17h2" />
+      </Icon>
+    );
+
+    const CalendarPlusIcon = ({ className }) => (
+      <Icon className={className}>
+        <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+        <line x1="16" y1="2" x2="16" y2="6" />
+        <line x1="8" y1="2" x2="8" y2="6" />
+        <line x1="3" y1="10" x2="21" y2="10" />
+        <line x1="12" y1="14" x2="12" y2="18" />
+        <line x1="10" y1="16" x2="14" y2="16" />
+      </Icon>
+    );
+
+    const RotateCcwIcon = ({ className }) => (
+      <Icon className={className}>
+        <polyline points="1 4 1 10 7 10" />
+        <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
+      </Icon>
+    );
+
+    const ArrowRightIcon = ({ className }) => (
+      <Icon className={className}>
+        <line x1="5" y1="12" x2="19" y2="12" />
+        <polyline points="12 5 19 12 12 19" />
+      </Icon>
+    );
+
+    const CheckIcon = ({ className }) => (
+      <Icon className={className}>
+        <polyline points="20 6 9 17 4 12" />
+      </Icon>
+    );
+
+    const CheckCircle2Icon = ({ className }) => (
+      <Icon className={className}>
+        <circle cx="12" cy="12" r="10" />
+        <polyline points="9 12 11 14 15 10" />
+      </Icon>
+    );
+
+    const AlertTriangleIcon = ({ className }) => (
+      <Icon className={className}>
+        <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
+        <line x1="12" y1="9" x2="12" y2="13" />
+        <line x1="12" y1="17" x2="12.01" y2="17" />
+      </Icon>
+    );
+
+    const Edit3Icon = ({ className }) => (
+      <Icon className={className}>
+        <path d="M12 20h9" />
+        <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+      </Icon>
+    );
+
+    const Trash2Icon = ({ className }) => (
+      <Icon className={className}>
+        <polyline points="3 6 5 6 21 6" />
+        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+      </Icon>
+    );
+
+    const XIcon = ({ className }) => (
+      <Icon className={className}>
+        <line x1="18" y1="6" x2="6" y2="18" />
+        <line x1="6" y1="6" x2="18" y2="18" />
+      </Icon>
+    );
+
+    const SlidersIcon = ({ className }) => (
+      <Icon className={className}>
+        <line x1="4" y1="21" x2="4" y2="14" />
+        <line x1="4" y1="10" x2="4" y2="3" />
+        <line x1="12" y1="21" x2="12" y2="12" />
+        <line x1="12" y1="8" x2="12" y2="3" />
+        <line x1="20" y1="21" x2="20" y2="16" />
+        <line x1="20" y1="12" x2="20" y2="3" />
+        <line x1="1" y1="14" x2="7" y2="14" />
+        <line x1="9" y1="8" x2="15" y2="8" />
+        <line x1="17" y1="16" x2="23" y2="16" />
+      </Icon>
+    );
+
+    const DownloadCloudIcon = ({ className }) => (
+      <Icon className={className}>
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+        <polyline points="7 10 12 15 17 10" />
+        <line x1="12" y1="15" x2="12" y2="3" />
+      </Icon>
+    );
+
+    const UploadCloudIcon = ({ className }) => (
+      <Icon className={className}>
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+        <polyline points="17 8 12 3 7 8" />
+        <line x1="12" y1="3" x2="12" y2="15" />
+      </Icon>
+    );
+
+    const CloudIcon = ({ className }) => (
+      <Icon className={className}>
+        <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" />
+      </Icon>
+    );
+
+    const RefreshCwIcon = ({ className }) => (
+      <Icon className={className}>
+        <polyline points="23 4 23 10 17 10" />
+        <polyline points="1 20 1 14 7 14" />
+        <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
+      </Icon>
+    );
+
+    // ============================================================================
+    // 2. PRE-LOADED DECEMBER 2026 STATION DATA (WITH YOUR 15 DAYS OF DIESEL)
+    // ============================================================================
+
+    const INITIAL_DATA = {
+      monthIndex: 11, // December 2026 (31 days)
+      year: 2026,
+      diesel: {
+        id: 'diesel',
+        name: 'DIESEL',
+        code: 'HSD',
+        lossRate: 0.002,
+        lossLabel: 'Handling Loss (0.20%)',
+        openingStock: 46542,
+        nozzleNames: [
+          'Meter 1', 'Meter 2', 'Meter 3', 'Meter 4', 'Meter 5',
+          'Meter 6', 'Meter 7', 'Meter 8', 'Meter 9', 'Meter 10'
+        ],
+        openingMeters: [3214984, 4368098, 131945, 209676, 182325, 991452, 476173, 713279, 286982, 651048],
+        tankConfigs: [
+          { id: 't1', name: '70 KL Tank' },
+          { id: 't2', name: '45 KL Tank' }
+        ],
+        entries: [
+          { day: 1, receipt: 10000, testing: 10, meters: [3217579, 4369806, 132969, 209676, 182388, 993002, 476173, 713286, 287322, 651048], tanks: [{ dip: 127.2, stock: 34840 }, { dip: 92.5, stock: 14438 }] },
+          { day: 2, receipt: 0, testing: 10, meters: [3220448, 4372142, 133294, 209676, 182667, 994033, 476174, 713298, 287322, 651405], tanks: [{ dip: 107.9, stock: 28026 }, { dip: 90.8, stock: 14082 }] },
+          { day: 3, receipt: 10000, testing: 10, meters: [3222402, 4374947, 133294, 209676, 182743, 994644, 476174, 713298, 287322, 651405], tanks: [{ dip: 120.9, stock: 32606 }, { dip: 90.8, stock: 14080 }] },
+          { day: 4, receipt: 0, testing: 10, meters: [3225353, 4378466, 133294, 209676, 182873, 995440, 477032, 713298, 287322, 651405], tanks: [{ dip: 99.8, stock: 25230 }, { dip: 86.87, stock: 13233 }] },
+          { day: 5, receipt: 10000, testing: 10, meters: [3227575, 4381106, 133294, 209676, 183006, 995927, 477744, 713298, 287322, 651405], tanks: [{ dip: 112.8, stock: 29737 }, { dip: 83.5, stock: 12528 }] },
+          { day: 6, receipt: 0, testing: 10, meters: [3229153, 4382442, 133294, 209676, 183150, 996679, 477927, 713298, 287322, 651405], tanks: [{ dip: 101.8, stock: 25934 }, { dip: 82.6, stock: 12350 }] },
+          { day: 7, receipt: 10000, testing: 30, meters: [3230445, 4385270, 133294, 209676, 183232, 997132, 478072, 713349, 287668, 651689], tanks: [{ dip: 117.2, stock: 31284 }, { dip: 78.6, stock: 11534 }] },
+          { day: 8, receipt: 10000, testing: 90, meters: [3231699, 4387979, 133294, 209676, 183269, 997701, 478604, 713349, 287668, 651690], tanks: [{ dip: 132.5, stock: 36734 }, { dip: 76.11, stock: 11011 }] },
+          { day: 9, receipt: 0, testing: 90, meters: [3233577, 4390938, 133294, 209676, 183269, 998316, 478775, 713349, 287668, 651690], tanks: [{ dip: 117.2, stock: 31295 }, { dip: 75.2, stock: 10841 }] },
+          { day: 10, receipt: 10000, testing: 90, meters: [3235123, 4395160, 133294, 209697, 183299, 1000094, 479472, 713349, 287668, 651690], tanks: [{ dip: 95.3, stock: 23710 }, { dip: 118.2, stock: 20086 }] },
+          { day: 11, receipt: 0, testing: 10, meters: [3237456, 4398540, 133294, 209697, 183299, 1000670, 480036, 713349, 287668, 651690], tanks: [{ dip: 76.3, stock: 17436 }, { dip: 114.2, stock: 19535 }] },
+          { day: 12, receipt: 10000, testing: 10, meters: [3239343, 4400865, 133294, 209697, 183391, 1001307, 480374, 713349, 287668, 651690], tanks: [{ dip: 91.8, stock: 22500 }, { dip: 114.2, stock: 19198 }] },
+          { day: 13, receipt: 0, testing: 10, meters: [3240918, 4402327, 133294, 210055, 183486, 1001894, 480556, 713349, 288037, 651690], tanks: [{ dip: 79.47, stock: 18430 }, { dip: 111.84, stock: 18652 }] },
+          { day: 14, receipt: 10000, testing: 10, meters: [3243142, 4404709, 133294, 210055, 183528, 1002410, 480732, 713349, 288037, 651720], tanks: [{ dip: 93.9, stock: 23208 }, { dip: 110.94, stock: 18453 }] },
+          { day: 15, receipt: 0, testing: 10, meters: [3246690, 4408492, 133294, 210055, 183528, 1003029, 480940, 713349, 288037, 651720], tanks: [{ dip: 69.74, stock: 15346 }, { dip: 110, stock: 18250 }] }
+        ]
+      },
+      petrol: {
+        id: 'petrol',
+        name: 'PETROL',
+        code: 'MS',
+        lossRate: 0.0075,
+        lossLabel: 'Evap & Handling Loss (0.75%)',
+        openingStock: 0,
+        nozzleNames: ['Meter 5', 'Meter 6', 'Meter 7', 'Meter 8', 'Meter 9', 'Meter 10'],
+        openingMeters: [0, 0, 0, 0, 0, 0],
+        tankConfigs: [{ id: 't1', name: '20 KL Tank' }],
+        entries: []
+      }
+    };
+
+    const STORAGE_KEY = 'quickdsr_dec2026_fresh_v4';
+    const PIN_STORAGE_KEY = 'quickdsr_station_pin_v1';
+    const API_ENDPOINT = '/.netlify/functions/dsr';
+
+    const MONTH_NAMES = [
+      'January', 'February', 'March', 'April', 'May', 'June',
+      'July', 'August', 'September', 'October', 'November', 'December'
+    ];
+
+    const SHORT_MONTH_NAMES = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+    ];
+
+    function getDaysInMonth(year, monthIndex) {
+      return new Date(year, monthIndex + 1, 0).getDate();
+    }
+
+    function formatCalendarDate(day, monthIndex, year) {
+      const dd = String(day).padStart(2, '0');
+      const mmm = SHORT_MONTH_NAMES[monthIndex] ?? 'Jan';
+      return `${dd} ${mmm} ${year}`;
+    }
+
+    function getMonthLabel(monthIndex, year) {
+      return `${MONTH_NAMES[monthIndex]} ${year}`;
+    }
+
+    // ============================================================================
+    // 3. LEDGER CALCULATION ENGINE
+    // ============================================================================
+
+    function computeProductLedger(product, maxDays = 31) {
+      const sortedEntries = [...product.entries]
+        .filter((e) => e.day >= 1 && e.day <= maxDays)
+        .sort((a, b) => a.day - b.day);
+      let prevBookClosing = Number(product.openingStock) || 0;
+      let prevMeters = [...product.openingMeters];
+
+      let totalReceipts = 0;
+      let totalMeterSale = 0;
+      let totalTesting = 0;
+      let totalActualSale = 0;
+
+      const rows = sortedEntries.map((entry) => {
+        const openingStock = prevBookClosing;
+        const receipt = Number(entry.receipt) || 0;
+        const totalAvailable = openingStock + receipt;
+
+        const nozzleSales = product.nozzleNames.map((_, idx) => {
+          const curr = Number(entry.meters[idx] ?? prevMeters[idx] ?? 0);
+          const prev = Number(prevMeters[idx] ?? 0);
+          return curr > 0 ? curr - prev : 0;
+        });
+
+        const meterSale = nozzleSales.reduce((acc, v) => acc + v, 0);
+        const testing = Number(entry.testing) || 0;
+        const actualSale = meterSale - testing;
+        const bookClosing = totalAvailable - actualSale;
+
+        const dipStock = (entry.tanks || []).reduce((acc, t) => acc + (Number(t.stock) || 0), 0);
+        const variation = dipStock > 0 ? dipStock - bookClosing : 0;
+
+        totalReceipts += receipt;
+        totalMeterSale += meterSale;
+        totalTesting += testing;
+        totalActualSale += actualSale;
+
+        prevBookClosing = bookClosing;
+        prevMeters = product.nozzleNames.map((_, idx) => Number(entry.meters[idx] ?? prevMeters[idx] ?? 0));
+
+        return {
+          ...entry,
+          openingStock,
+          receipt,
+          totalAvailable,
+          nozzleSales,
+          meterSale,
+          testing,
+          actualSale,
+          bookClosing,
+          dipStock,
+          variation
+        };
+      });
+
+      const lastRow = rows[rows.length - 1] || null;
+      const totalStock = (Number(product.openingStock) || 0) + totalReceipts;
+      const bookClosingFinal = totalStock - totalActualSale;
+      const latestDipStock = lastRow ? lastRow.dipStock : Number(product.openingStock) || 0;
+      const cumulativeVariation = lastRow ? lastRow.variation : 0;
+      const permissibleLoss = totalActualSale * (Number(product.lossRate) || 0);
+      const actualClosingBalance = bookClosingFinal - permissibleLoss;
+      const isWithinTolerance = cumulativeVariation >= -permissibleLoss;
+
+      return {
+        rows,
+        summary: {
+          openingStock: Number(product.openingStock) || 0,
+          totalReceipts,
+          totalStock,
+          totalMeterSale,
+          totalTesting,
+          totalActualSale,
+          bookClosingFinal,
+          latestDipStock,
+          cumulativeVariation,
+          permissibleLoss,
+          actualClosingBalance,
+          isWithinTolerance,
+          lastMeters: prevMeters
+        }
+      };
+    }
+
+    const fmtInt = (n) =>
+      typeof n === 'number' && !Number.isNaN(n) ? String(Math.round(n)) : '0';
+
+    const fmtMeter = (n) =>
+      typeof n === 'number' && !Number.isNaN(n) ? String(Math.round(n)) : '0';
+
+    const fmtDec = (n, d = 2) =>
+      typeof n === 'number' && !Number.isNaN(n) ? n.toFixed(d) : '0.00';
+
+    const fmtSigned = (n) => {
+      if (typeof n !== 'number' || Number.isNaN(n) || Math.round(n) === 0) return '0';
+      const r = Math.round(n);
+      return r > 0 ? `+${r}` : String(r);
+    };
+
+    // ============================================================================
+    // 4. MAIN QUICKDSR APPLICATION
+    // ============================================================================
+
+    function App() {
+      const [data, setData] = useState(() => {
+        try {
+          const saved = localStorage.getItem(STORAGE_KEY);
+          if (saved) {
+            const parsed = JSON.parse(saved);
+            if (
+              parsed?.diesel &&
+              parsed?.petrol &&
+              typeof parsed.monthIndex === 'number' &&
+              typeof parsed.year === 'number'
+            ) {
+              return parsed;
+            }
+          }
+        } catch (e) {
+          console.error('Failed to read QuickDSR data:', e);
+        }
+        return INITIAL_DATA;
+      });
+
+      const [activeFuel, setActiveFuel] = useState('diesel');
+      const [view, setView] = useState('entry');
+      const [selectedDay, setSelectedDay] = useState(() => {
+        const initEntries = INITIAL_DATA.diesel.entries;
+        return initEntries.length > 0 ? Math.min(Math.max(...initEntries.map((e) => e.day)) + 1, 31) : 1;
+      });
+      const [toast, setToast] = useState(null);
+      const [rolloverOpen, setRolloverOpen] = useState(false);
+      const restoreInputRef = useRef(null);
+
+      // Netlify Cloud Sync state
+      const [stationPin, setStationPin] = useState(() => {
+        try {
+          return localStorage.getItem(PIN_STORAGE_KEY) || '';
+        } catch (e) {
+          return '';
+        }
+      });
+      const [pinDraft, setPinDraft] = useState(() => {
+        try {
+          return localStorage.getItem(PIN_STORAGE_KEY) || '';
+        } catch (e) {
+          return '';
+        }
+      });
+      const [syncStatus, setSyncStatus] = useState('idle');
+      const [lastSyncedAt, setLastSyncedAt] = useState(null);
+      const skipNextPushRef = useRef(false);
+
+      const monthIndex = data.monthIndex ?? 11;
+      const year = data.year ?? 2026;
+      const maxDaysInMonth = useMemo(() => getDaysInMonth(year, monthIndex), [year, monthIndex]);
+      const currentMonthLabel = useMemo(() => getMonthLabel(monthIndex, year), [monthIndex, year]);
+
+      // Persist automatically in browser storage
+      useEffect(() => {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+        } catch (e) {
+          console.error('Failed to save QuickDSR data:', e);
+        }
+      }, [data]);
+
+      // Push current data to Netlify Blobs cloud
+      const pushToCloud = async (pinToUse, payloadData) => {
+        if (!pinToUse || pinToUse.trim().length < 3) return;
+        setSyncStatus('syncing');
+        try {
+          const res = await fetch(API_ENDPOINT, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Station-Pin': pinToUse.trim()
+            },
+            body: JSON.stringify({ data: payloadData })
+          });
+          if (!res.ok) throw new Error('Cloud save failed');
+          const json = await res.json();
+          setLastSyncedAt(json.updatedAt || Date.now());
+          setSyncStatus('synced');
+        } catch (err) {
+          console.warn('Cloud push skipped/offline:', err);
+          setSyncStatus('offline');
+        }
+      };
+
+      // Pull latest data from Netlify Blobs cloud (or upload local if cloud is empty)
+      const pullFromCloud = async (pinToUse, fallbackLocalData, silent = false) => {
+        if (!pinToUse || pinToUse.trim().length < 3) return;
+        setSyncStatus('syncing');
+        try {
+          const res = await fetch(API_ENDPOINT, {
+            method: 'GET',
+            headers: {
+              'X-Station-Pin': pinToUse.trim()
+            }
+          });
+          if (!res.ok) throw new Error('Cloud fetch failed');
+          const json = await res.json();
+
+          if (json.exists && json.record?.data) {
+            const remoteData = json.record.data;
+            const localEntryCount =
+              (fallbackLocalData?.diesel?.entries?.length || 0) +
+              (fallbackLocalData?.petrol?.entries?.length || 0);
+            const remoteEntryCount =
+              (remoteData?.diesel?.entries?.length || 0) +
+              (remoteData?.petrol?.entries?.length || 0);
+
+            if (remoteEntryCount === 0 && localEntryCount > 0) {
+              await pushToCloud(pinToUse, fallbackLocalData);
+              if (!silent) showToast('Uploaded your 15 days of entries to Netlify Cloud!');
+              return;
+            }
+
+            skipNextPushRef.current = true;
+            setData(remoteData);
+            setLastSyncedAt(json.record.updatedAt || Date.now());
+            setSyncStatus('synced');
+            if (!silent) showToast('Synced latest register from Netlify Cloud!');
+          } else {
+            await pushToCloud(pinToUse, fallbackLocalData);
+            if (!silent) showToast('Connected & uploaded your data to Netlify Cloud!');
+          }
+        } catch (err) {
+          console.warn('Cloud pull offline:', err);
+          setSyncStatus('offline');
+          if (!silent) showToast('Could not reach Netlify Cloud (saved locally)');
+        }
+      };
+
+      useEffect(() => {
+        if (stationPin && stationPin.trim().length >= 3) {
+          pullFromCloud(stationPin, data, true);
+        }
+      }, []);
+
+      useEffect(() => {
+        if (!stationPin || stationPin.trim().length < 3) return;
+        if (skipNextPushRef.current) {
+          skipNextPushRef.current = false;
+          return;
+        }
+        const timer = setTimeout(() => {
+          pushToCloud(stationPin, data);
+        }, 400);
+        return () => clearTimeout(timer);
+      }, [data, stationPin]);
+
+      const handleConnectPin = (e) => {
+        e.preventDefault();
+        const cleaned = pinDraft.trim();
+        if (cleaned.length < 3) {
+          showToast('Enter a Station PIN of at least 3 characters');
+          return;
+        }
+        try {
+          localStorage.setItem(PIN_STORAGE_KEY, cleaned);
+        } catch (err) {}
+        setStationPin(cleaned);
+        pullFromCloud(cleaned, data, false);
+      };
+
+      const showToast = (msg) => {
+        setToast(msg);
+        setTimeout(() => {
+          setToast((prev) => (prev === msg ? null : prev));
+        }, 3000);
+      };
+
+      const product = data[activeFuel];
+      const ledger = useMemo(
+        () => computeProductLedger(product, maxDaysInMonth),
+        [product, maxDaysInMonth]
+      );
+
+      const nextAvailableDay = useMemo(() => {
+        const validEntries = product.entries.filter((e) => e.day >= 1 && e.day <= maxDaysInMonth);
+        if (validEntries.length === 0) return 1;
+        const maxEntered = Math.max(...validEntries.map((e) => e.day));
+        return Math.min(maxEntered + 1, maxDaysInMonth);
+      }, [product.entries, maxDaysInMonth]);
+
+      useEffect(() => {
+        if (selectedDay > maxDaysInMonth) {
+          setSelectedDay(maxDaysInMonth);
+        }
+      }, [maxDaysInMonth, selectedDay]);
+
+      const handleMonthYearChange = (newMonthIdx, newYr) => {
+        const newMax = getDaysInMonth(newYr, newMonthIdx);
+        setData((prev) => ({
+          ...prev,
+          monthIndex: newMonthIdx,
+          year: newYr
+        }));
+        const validEntries = product.entries.filter((e) => e.day >= 1 && e.day <= newMax);
+        const nextD =
+          validEntries.length === 0
+            ? 1
+            : Math.min(Math.max(...validEntries.map((e) => e.day)) + 1, newMax);
+        setSelectedDay(nextD);
+      };
+
+      const handleFuelSwitch = (fuelKey) => {
+        setActiveFuel(fuelKey);
+        const targetProd = data[fuelKey];
+        const validEntries = targetProd.entries.filter((e) => e.day >= 1 && e.day <= maxDaysInMonth);
+        const nextD =
+          validEntries.length === 0
+            ? 1
+            : Math.min(Math.max(...validEntries.map((e) => e.day)) + 1, maxDaysInMonth);
+        setSelectedDay(nextD);
+      };
+
+      const handleSaveEntry = (entryPayload) => {
+        setData((prev) => {
+          const prod = prev[activeFuel];
+          const idx = prod.entries.findIndex((e) => e.day === entryPayload.day);
+          let nextEntries;
+          if (idx >= 0) {
+            nextEntries = [...prod.entries];
+            nextEntries[idx] = entryPayload;
+          } else {
+            nextEntries = [...prod.entries, entryPayload].sort((a, b) => a.day - b.day);
+          }
+          return {
+            ...prev,
+            [activeFuel]: {
+              ...prod,
+              entries: nextEntries
+            }
+          };
+        });
+
+        const savedDateStr = formatCalendarDate(entryPayload.day, monthIndex, year);
+        if (entryPayload.day < maxDaysInMonth) {
+          const nextDay = entryPayload.day + 1;
+          const nextDateStr = formatCalendarDate(nextDay, monthIndex, year);
+          setSelectedDay(nextDay);
+          showToast(`Saved ${product.name} (${savedDateStr}) → Ready for ${nextDateStr}`);
+        } else {
+          setSelectedDay(maxDaysInMonth);
+          showToast(`Saved ${product.name} (${savedDateStr}) — Final day of ${currentMonthLabel}!`);
+        }
+      };
+
+      const handleDeleteDay = (day) => {
+        setData((prev) => {
+          const prod = prev[activeFuel];
+          return {
+            ...prev,
+            [activeFuel]: {
+              ...prod,
+              entries: prod.entries.filter((e) => e.day !== day)
+            }
+          };
+        });
+        showToast(`Deleted ${formatCalendarDate(day, monthIndex, year)} from ${product.name}`);
+      };
+
+      const handleExportCSV = () => {
+        const { rows, summary } = ledger;
+        const tankHeaders = product.tankConfigs.flatMap((t) => [`${t.name} Dip (cm)`, `${t.name} Stock (L)`]);
+        const nozzleHeaders = product.nozzleNames.flatMap((n) => [`${n} Closing`, `${n} Sale (L)`]);
+
+        const headers = [
+          'Date',
+          'Day',
+          'Opening Stock (L)',
+          'Receipt (L)',
+          'Total Available (L)',
+          'Actual Sale (L)',
+          'Book Closing (L)',
+          'Dip Stock (L)',
+          'Variation (L)',
+          'Gross Meter Sale (L)',
+          'Testing (L)',
+          'Net Sale (L)',
+          ...tankHeaders,
+          ...nozzleHeaders
+        ];
+
+        const csv = [headers.join(',')];
+        csv.push(
+          [
+            'OPENING',
+            '',
+            summary.openingStock,
+            '', '', '', '', '', '', '', '', '',
+            ...product.tankConfigs.flatMap(() => ['', '']),
+            ...product.openingMeters.flatMap((m) => [fmtMeter(m), ''])
+          ].join(',')
+        );
+
+        rows.forEach((r) => {
+          csv.push(
+            [
+              formatCalendarDate(r.day, monthIndex, year),
+              r.day,
+              r.openingStock,
+              r.receipt,
+              r.totalAvailable,
+              r.actualSale,
+              r.bookClosing,
+              r.dipStock,
+              r.variation,
+              r.meterSale,
+              r.testing,
+              r.actualSale,
+              ...product.tankConfigs.flatMap((_, i) => [r.tanks[i]?.dip ?? 0, r.tanks[i]?.stock ?? 0]),
+              ...product.nozzleNames.flatMap((_, i) => [fmtMeter(r.meters[i] ?? 0), r.nozzleSales[i] ?? 0])
+            ].join(',')
+          );
+        });
+
+        csv.push('');
+        csv.push(
+          [
+            'TOTAL',
+            '',
+            summary.openingStock,
+            summary.totalReceipts,
+            summary.totalStock,
+            summary.totalActualSale,
+            summary.bookClosingFinal,
+            summary.latestDipStock,
+            summary.cumulativeVariation,
+            summary.totalMeterSale,
+            summary.totalTesting,
+            summary.totalActualSale
+          ].join(',')
+        );
+        csv.push([product.lossLabel, '', '', '', '', product.lossRate, summary.permissibleLoss.toFixed(4)].join(','));
+        csv.push(['ACTUAL CLOSING BALANCE', '', '', '', '', '', summary.actualClosingBalance.toFixed(4)].join(','));
+
+        const blob = new Blob([csv.join('\n')], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `QuickDSR_${product.name}_${currentMonthLabel.replace(/\s+/g, '_')}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast(`Exported ${product.name} (${currentMonthLabel}) Excel (.csv)`);
+      };
+
+      const handleBackupJSON = () => {
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `QuickDSR_Backup_${currentMonthLabel.replace(/\s+/g, '_')}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('Downloaded full backup (.json)');
+      };
+
+      const handleRestoreJSON = (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (evt) => {
+          try {
+            const parsed = JSON.parse(evt.target.result);
+            if (parsed?.diesel && parsed?.petrol && typeof parsed.monthIndex === 'number') {
+              setData(parsed);
+              const dEntries = parsed.diesel.entries || [];
+              setSelectedDay(dEntries.length > 0 ? Math.min(Math.max(...dEntries.map((x) => x.day)) + 1, 31) : 1);
+              if (stationPin) {
+                pushToCloud(stationPin, parsed);
+                showToast('Restored backup & synced to Netlify Cloud!');
+              } else {
+                showToast('Restored backup! Enter a Station PIN above to sync to Cloud.');
+              }
+            } else {
+              showToast('Invalid QuickDSR backup file');
+            }
+          } catch (err) {
+            showToast('Could not read backup file');
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      };
+
+      const handleRollover = ({ basis, targetMonthIndex, targetYear }) => {
+        setData((prev) => {
+          const currentMax = getDaysInMonth(prev.year, prev.monthIndex);
+          const rolloverProd = (p) => {
+            const comp = computeProductLedger(p, currentMax);
+            const nextOpening =
+              basis === 'dip'
+                ? comp.summary.latestDipStock
+                : basis === 'actual'
+                ? Math.round(comp.summary.actualClosingBalance)
+                : comp.summary.bookClosingFinal;
+            return {
+              ...p,
+              openingStock: nextOpening,
+              openingMeters: comp.summary.lastMeters,
+              entries: []
+            };
+          };
+          return {
+            monthIndex: targetMonthIndex,
+            year: targetYear,
+            diesel: rolloverProd(prev.diesel),
+            petrol: rolloverProd(prev.petrol)
+          };
+        });
+        setSelectedDay(1);
+        setRolloverOpen(false);
+        showToast(`Started ${getMonthLabel(targetMonthIndex, targetYear)} (${getDaysInMonth(targetYear, targetMonthIndex)} days)`);
+      };
+
+      const handleUpdateOpeningSetup = (newOpeningStock, newOpeningMeters) => {
+        setData((prev) => {
+          const prod = prev[activeFuel];
+          return {
+            ...prev,
+            [activeFuel]: {
+              ...prod,
+              openingStock: Number(newOpeningStock) || 0,
+              openingMeters: newOpeningMeters.map((m) => Number(m) || 0)
+            }
+          };
+        });
+        showToast(`Updated ${product.name} Opening Stock & Opening Meters`);
+      };
+
+      const handleReset = () => {
+        setData(INITIAL_DATA);
+        localStorage.removeItem(STORAGE_KEY);
+        setSelectedDay(16);
+        showToast('Reset to your 15-day December 2026 baseline');
+      };
+
+      const isDiesel = activeFuel === 'diesel';
+      const validCount = product.entries.filter((e) => e.day >= 1 && e.day <= maxDaysInMonth).length;
+
+      return (
+        <div className="min-h-screen bg-slate-100 text-slate-900 font-sans antialiased">
+          {/* TOP HEADER */}
+          <header className="bg-white border-b border-slate-200 sticky top-0 z-30">
+            <div className="max-w-5xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-slate-900 text-white flex items-center justify-center shadow-xs shrink-0">
+                  <FuelIcon className="w-5 h-5 text-emerald-400" />
+                </div>
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-extrabold text-base tracking-tight text-slate-900">
+                      QuickDSR
+                    </span>
+
+                    <div className="inline-flex items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200">
+                      <select
+                        aria-label="Select Month"
+                        value={monthIndex}
+                        onChange={(e) => handleMonthYearChange(Number(e.target.value), year)}
+                        className="bg-transparent text-xs font-bold text-slate-800 px-1.5 py-0.5 rounded focus:outline-none cursor-pointer"
+                      >
+                        {MONTH_NAMES.map((mName, idx) => (
+                          <option key={mName} value={idx}>
+                            {mName}
+                          </option>
+                        ))}
+                      </select>
+
+                      <select
+                        aria-label="Select Year"
+                        value={year}
+                        onChange={(e) => handleMonthYearChange(monthIndex, Number(e.target.value))}
+                        className="bg-transparent text-xs font-mono font-bold text-slate-800 px-1 py-0.5 rounded focus:outline-none cursor-pointer"
+                      >
+                        {[2024, 2025, 2026, 2027, 2028].map((yr) => (
+                          <option key={yr} value={yr}>
+                            {yr}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200">
+                      {maxDaysInMonth} Days
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
+                  <button
+                    onClick={() => setView('entry')}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition cursor-pointer ${
+                      view === 'entry'
+                        ? 'bg-white text-slate-900 shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <ZapIcon className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>Quick Entry</span>
+                  </button>
+
+                  <button
+                    onClick={() => setView('register')}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition cursor-pointer ${
+                      view === 'register'
+                        ? 'bg-white text-slate-900 shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <TableIcon className="w-3.5 h-3.5 text-blue-600" />
+                    <span>View Register</span>
+                    <span className="text-[11px] font-mono px-1.5 py-0.2 rounded bg-slate-200/80 text-slate-700">
+                      {validCount}/{maxDaysInMonth}
+                    </span>
+                  </button>
+
+                  <button
+                    onClick={() => setView('meters')}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition cursor-pointer ${
+                      view === 'meters'
+                        ? 'bg-white text-slate-900 shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <GaugeIcon className="w-3.5 h-3.5 text-amber-600" />
+                    <span>View Meter Sheet</span>
+                  </button>
+                </div>
+
+                {/* Backup & Restore Buttons */}
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={handleBackupJSON}
+                    title="Download Backup (.json)"
+                    className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 cursor-pointer"
+                  >
+                    <DownloadCloudIcon className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => restoreInputRef.current?.click()}
+                    title="Restore Backup (.json)"
+                    className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 cursor-pointer"
+                  >
+                    <UploadCloudIcon className="w-4 h-4" />
+                  </button>
+                  <input
+                    ref={restoreInputRef}
+                    type="file"
+                    accept=".json,application/json"
+                    onChange={handleRestoreJSON}
+                    className="hidden"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* NETLIFY CLOUD SYNC BAR */}
+            <div className="bg-slate-900 text-white border-t border-slate-800">
+              <div className="max-w-5xl mx-auto px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-2">
+                  <CloudIcon
+                    className={`w-4 h-4 shrink-0 ${
+                      syncStatus === 'synced'
+                        ? 'text-emerald-400'
+                        : syncStatus === 'syncing'
+                        ? 'text-amber-400'
+                        : 'text-slate-400'
+                    }`}
+                  />
+                  {stationPin ? (
+                    <span className="font-semibold text-slate-200">
+                      Netlify Cloud:{' '}
+                      <strong className="font-mono text-emerald-400">{stationPin}</strong>
+                      <span className="text-slate-400 ml-2">
+                        {syncStatus === 'syncing'
+                          ? 'Syncing...'
+                          : syncStatus === 'synced'
+                          ? `Synced${
+                              lastSyncedAt
+                                ? ` (${new Date(lastSyncedAt).toLocaleTimeString([], {
+                                    hour: '2-digit',
+                                    minute: '2-digit'
+                                  })})`
+                                : ''
+                            }`
+                          : 'Saved locally'}
+                      </span>
+                    </span>
+                  ) : (
+                    <span className="text-slate-300">
+                      <strong>Multi-Device Sync:</strong> Enter a Station PIN to sync across PC &amp; Phone
+                    </span>
+                  )}
+                </div>
+
+                <form onSubmit={handleConnectPin} className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    placeholder="Station PIN (e.g. aff2026)"
+                    value={pinDraft}
+                    onChange={(e) => setPinDraft(e.target.value)}
+                    className="px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-white font-mono text-xs placeholder:text-slate-500 focus:outline-none focus:border-emerald-400 w-36 sm:w-44"
+                  />
+                  <button
+                    type="submit"
+                    className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs cursor-pointer"
+                  >
+                    {stationPin && pinDraft.trim() === stationPin ? 'Connected' : 'Connect'}
+                  </button>
+                  {stationPin && (
+                    <button
+                      type="button"
+                      onClick={() => pullFromCloud(stationPin, data, false)}
+                      title="Refresh from Netlify Cloud"
+                      className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 cursor-pointer"
+                    >
+                      <RefreshCwIcon className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </form>
+              </div>
+            </div>
+          </header>
+
+          {/* FUEL PRODUCT & DATE BAR */}
+          <div className="bg-slate-50 border-b border-slate-200">
+            <div className="max-w-5xl mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => handleFuelSwitch('diesel')}
+                  className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold border transition cursor-pointer ${
+                    isDiesel
+                      ? 'bg-emerald-600 text-white border-emerald-700 shadow-xs'
+                      : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                  }`}
+                >
+                  <span>DIESEL</span>
+                  <span
+                    className={`text-[11px] font-mono px-1.5 py-0.5 rounded ${
+                      isDiesel ? 'bg-emerald-700 text-emerald-100' : 'bg-slate-100 text-slate-500'
+                    }`}
+                  >
+                    10 Nozzles
+                  </span>
+                </button>
+
+                <button
+                  onClick={() => handleFuelSwitch('petrol')}
+                  className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold border transition cursor-pointer ${
+                    !isDiesel
+                      ? 'bg-blue-600 text-white border-blue-700 shadow-xs'
+                      : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                  }`}
+                >
+                  <span>PETROL</span>
+                  <span
+                    className={`text-[11px] font-mono px-1.5 py-0.5 rounded ${
+                      !isDiesel ? 'bg-blue-700 text-blue-100' : 'bg-slate-100 text-slate-500'
+                    }`}
+                  >
+                    6 Nozzles
+                  </span>
+                </button>
+              </div>
+
+              {view === 'entry' ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <label htmlFor="day-select" className="text-xs font-bold text-slate-600">
+                    Date:
+                  </label>
+                  <select
+                    id="day-select"
+                    value={selectedDay}
+                    onChange={(e) => setSelectedDay(Number(e.target.value))}
+                    className="px-3 py-1.5 rounded-xl border border-slate-300 bg-white font-mono text-xs sm:text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600 cursor-pointer"
+                  >
+                    {Array.from({ length: maxDaysInMonth }, (_, i) => i + 1).map((d) => {
+                      const isSaved = product.entries.some((e) => e.day === d);
+                      const dateText = formatCalendarDate(d, monthIndex, year);
+                      const isNext = !isSaved && d === nextAvailableDay;
+                      return (
+                        <option key={d} value={d}>
+                          {dateText} {isSaved ? '(Saved)' : isNext ? '(Next)' : ''}
+                        </option>
+                      );
+                    })}
+                  </select>
+
+                  {selectedDay !== nextAvailableDay && (
+                    <button
+                      onClick={() => setSelectedDay(nextAvailableDay)}
+                      className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-200 hover:bg-slate-300 text-slate-800 cursor-pointer"
+                    >
+                      Jump to {formatCalendarDate(nextAvailableDay, monthIndex, year)}
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    onClick={handleExportCSV}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs cursor-pointer"
+                  >
+                    <FileSpreadsheetIcon className="w-3.5 h-3.5" />
+                    <span>Export Excel (.csv)</span>
+                  </button>
+
+                  <button
+                    onClick={() => setRolloverOpen(true)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 cursor-pointer"
+                  >
+                    <CalendarPlusIcon className="w-3.5 h-3.5 text-amber-600" />
+                    <span>Start Next Month</span>
+                  </button>
+
+                  <button
+                    onClick={handleReset}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium text-slate-500 hover:text-slate-800 hover:bg-slate-200/70 cursor-pointer"
+                    title="Restore pre-loaded 15-day December 2026 baseline"
+                  >
+                    <RotateCcwIcon className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">Reset Baseline</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* VIEW 1: QUICK ENTRY */}
+          {view === 'entry' && (
+            <QuickEntrySheet
+              product={product}
+              ledger={ledger}
+              selectedDay={selectedDay}
+              monthIndex={monthIndex}
+              year={year}
+              maxDaysInMonth={maxDaysInMonth}
+              onSave={handleSaveEntry}
+              onUpdateOpening={handleUpdateOpeningSetup}
+            />
+          )}
+
+          {/* VIEW 2: REGISTER */}
+          {view === 'register' && (
+            <RegisterView
+              product={product}
+              ledger={ledger}
+              monthIndex={monthIndex}
+              year={year}
+              maxDaysInMonth={maxDaysInMonth}
+              onEditDay={(day) => {
+                setSelectedDay(day);
+                setView('entry');
+              }}
+              onDeleteDay={handleDeleteDay}
+              onQuickAdd={() => {
+                setSelectedDay(nextAvailableDay);
+                setView('entry');
+              }}
+            />
+          )}
+
+          {/* VIEW 3: METER SHEET */}
+          {view === 'meters' && (
+            <MeterSheetView
+              product={product}
+              ledger={ledger}
+              monthIndex={monthIndex}
+              year={year}
+              maxDaysInMonth={maxDaysInMonth}
+              onEditDay={(day) => {
+                setSelectedDay(day);
+                setView('entry');
+              }}
+              onQuickAdd={() => {
+                setSelectedDay(nextAvailableDay);
+                setView('entry');
+              }}
+            />
+          )}
+
+          {rolloverOpen && (
+            <RolloverModal
+              data={data}
+              onClose={() => setRolloverOpen(false)}
+              onConfirm={handleRollover}
+            />
+          )}
+
+          {toast && (
+            <div className="fixed bottom-24 sm:bottom-20 right-4 z-50 flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs sm:text-sm font-semibold shadow-lg border border-slate-700">
+              <CheckCircle2Icon className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span>{toast}</span>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    // ============================================================================
+    // 5. QUICK ENTRY SHEET COMPONENT
+    // ============================================================================
+
+    function QuickEntrySheet({
+      product,
+      ledger,
+      selectedDay,
+      monthIndex,
+      year,
+      maxDaysInMonth,
+      onSave,
+      onUpdateOpening
+    }) {
+      const dayContext = useMemo(() => {
+        const priorRows = ledger.rows.filter((r) => r.day < selectedDay);
+        const prevRow = priorRows[priorRows.length - 1] || null;
+        const prevMeters = prevRow ? prevRow.meters : product.openingMeters;
+        const prevBookClosing = prevRow ? prevRow.bookClosing : Number(product.openingStock) || 0;
+        const priorCumulativeSale = priorRows.reduce((sum, r) => sum + (Number(r.actualSale) || 0), 0);
+        const existing = product.entries.find((e) => e.day === selectedDay) || null;
+        return { prevMeters, prevBookClosing, priorCumulativeSale, existing };
+      }, [selectedDay, ledger.rows, product]);
+
+      const needsOpeningSetup =
+        Number(product.openingStock) === 0 &&
+        product.openingMeters.every((m) => Number(m) === 0);
+
+      const [openingPanelOpen, setOpeningPanelOpen] = useState(needsOpeningSetup);
+      const [draftOpeningStock, setDraftOpeningStock] = useState(String(product.openingStock || ''));
+      const [draftOpeningMeters, setDraftOpeningMeters] = useState(
+        product.openingMeters.map((m) => (m ? String(m) : ''))
+      );
+
+      useEffect(() => {
+        const isUnset =
+          Number(product.openingStock) === 0 &&
+          product.openingMeters.every((m) => Number(m) === 0);
+        setOpeningPanelOpen(isUnset);
+        setDraftOpeningStock(product.openingStock ? String(product.openingStock) : '');
+        setDraftOpeningMeters(product.openingMeters.map((m) => (m ? String(m) : '')));
+      }, [product.id, product.openingStock, product.openingMeters]);
+
+      const [receipt, setReceipt] = useState(0);
+      const [testing, setTesting] = useState(0);
+      const [meters, setMeters] = useState([]);
+      const [tanks, setTanks] = useState([]);
+      const [attemptedSubmit, setAttemptedSubmit] = useState(false);
+      const [touchedMeters, setTouchedMeters] = useState({});
+      const [focusedMeterIdx, setFocusedMeterIdx] = useState(null);
+
+      const meterInputRefs = useRef([]);
+      const tankDipRefs = useRef([]);
+      const tankStockRefs = useRef([]);
+
+      useEffect(() => {
+        setAttemptedSubmit(false);
+        setTouchedMeters({});
+        setFocusedMeterIdx(null);
+        if (dayContext.existing) {
+          setReceipt(dayContext.existing.receipt);
+          setTesting(dayContext.existing.testing);
+          setMeters(dayContext.existing.meters.map((m) => String(m)));
+          setTanks(
+            product.tankConfigs.map((_, i) => {
+              const tObj = dayContext.existing.tanks[i];
+              return {
+                dip: tObj && tObj.dip !== undefined && tObj.dip !== null ? String(tObj.dip) : '',
+                stock: tObj && tObj.stock !== undefined && tObj.stock !== null ? String(tObj.stock) : ''
+              };
+            })
+          );
+        } else {
+          setReceipt(0);
+          setTesting(0);
+          setMeters(dayContext.prevMeters.map((m) => String(m)));
+          setTanks(product.tankConfigs.map(() => ({ dip: '', stock: '' })));
+        }
+
+        setTimeout(() => {
+          if (meterInputRefs.current[0]) {
+            meterInputRefs.current[0].focus();
+            meterInputRefs.current[0].select();
+          }
+        }, 30);
+      }, [selectedDay, dayContext, product]);
+
+      const tankValidation = useMemo(() => {
+        const perTank = product.tankConfigs.map((_, idx) => {
+          const dipStr = String(tanks[idx]?.dip ?? '').trim();
+          const stockStr = String(tanks[idx]?.stock ?? '').trim();
+          const dipValid = dipStr !== '' && !Number.isNaN(Number(dipStr)) && Number(dipStr) >= 0;
+          const stockValid = stockStr !== '' && !Number.isNaN(Number(stockStr)) && Number(stockStr) >= 0;
+          return { dipValid, stockValid };
+        });
+        const allValid = perTank.every((t) => t.dipValid && t.stockValid);
+        return { perTank, allValid };
+      }, [tanks, product.tankConfigs]);
+
+      const live = useMemo(() => {
+        let meterSale = 0;
+
+        const nozzleDiffs = product.nozzleNames.map((_, idx) => {
+          const prev = Number(dayContext.prevMeters[idx]) || 0;
+          const raw = meters[idx];
+          const curr = raw === '' || raw === undefined ? prev : Number(raw);
+          const diff = curr - prev;
+          meterSale += diff;
+          return diff;
+        });
+
+        const hasCommittedInvalidMeter = nozzleDiffs.some(
+          (diff, idx) => diff < 0 && (attemptedSubmit || (touchedMeters[idx] && focusedMeterIdx !== idx))
+        );
+
+        const recNum = Number(receipt) || 0;
+        const testNum = Number(testing) || 0;
+        const actualSale = meterSale - testNum;
+        const totalAvailable = dayContext.prevBookClosing + recNum;
+        const bookClosing = totalAvailable - actualSale;
+        const dipStock = tanks.reduce((sum, t) => sum + (Number(t.stock) || 0), 0);
+        const variation = dipStock > 0 ? dipStock - bookClosing : 0;
+
+        const mtdTotalSale = dayContext.priorCumulativeSale + actualSale;
+        const allowableLossLimit = Math.max(0, mtdTotalSale * (Number(product.lossRate) || 0));
+        const isWithinLimit = dipStock === 0 || variation >= -allowableLossLimit;
+
+        return {
+          nozzleDiffs,
+          meterSale,
+          actualSale,
+          bookClosing,
+          dipStock,
+          variation,
+          mtdTotalSale,
+          allowableLossLimit,
+          isWithinLimit,
+          hasCommittedInvalidMeter
+        };
+      }, [
+        meters,
+        receipt,
+        testing,
+        tanks,
+        dayContext,
+        product.nozzleNames,
+        product.lossRate,
+        attemptedSubmit,
+        touchedMeters,
+        focusedMeterIdx
+      ]);
+
+      const submitForm = () => {
+        setAttemptedSubmit(true);
+
+        if (!tankValidation.allValid) {
+          const firstInvalidIdx = tankValidation.perTank.findIndex(
+            (t) => !t.dipValid || !t.stockValid
+          );
+          if (firstInvalidIdx >= 0 && tankDipRefs.current[firstInvalidIdx]) {
+            tankDipRefs.current[firstInvalidIdx].focus();
+          }
+          return;
+        }
+
+        const cleanMeters = product.nozzleNames.map((_, idx) => {
+          const prev = Number(dayContext.prevMeters[idx]) || 0;
+          const raw = meters[idx];
+          return raw === '' || raw === undefined ? prev : Number(raw) || 0;
+        });
+
+        onSave({
+          day: selectedDay,
+          receipt: Number(receipt) || 0,
+          testing: Number(testing) || 0,
+          meters: cleanMeters,
+          tanks: tanks.map((t) => ({
+            dip: Number(t.dip),
+            stock: Number(t.stock)
+          }))
+        });
+      };
+
+      useEffect(() => {
+        const onKeyDown = (e) => {
+          if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+            e.preventDefault();
+            submitForm();
+          }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+      });
+
+      const focusAndScroll = (el) => {
+        if (!el) return;
+        el.focus();
+        el.select();
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      };
+
+      const handleNozzleKeyDown = (e, idx) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          const nextInput = meterInputRefs.current[idx + 1];
+          if (nextInput) {
+            focusAndScroll(nextInput);
+          } else if (tankDipRefs.current[0]) {
+            focusAndScroll(tankDipRefs.current[0]);
+          } else {
+            submitForm();
+          }
+        }
+      };
+
+      const handleTankDipKeyDown = (e, idx) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          const stockInput = tankStockRefs.current[idx];
+          if (stockInput) {
+            focusAndScroll(stockInput);
+          }
+        }
+      };
+
+      const handleTankStockKeyDown = (e, idx) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          const nextTankDip = tankDipRefs.current[idx + 1];
+          if (nextTankDip) {
+            focusAndScroll(nextTankDip);
+          } else {
+            submitForm();
+          }
+        }
+      };
+
+      const handleFillUnchanged = () => {
+        setMeters(dayContext.prevMeters.map((m) => String(m)));
+        setTouchedMeters({});
+      };
+
+      const receiptPresets = [0, 5000, 10000, 15000];
+      const testingPresets = [0, 10, 20, 30, 40, 60, 80];
+      const formattedCurrentDate = formatCalendarDate(selectedDay, monthIndex, year);
+
+      const handleApplyOpening = () => {
+        onUpdateOpening(
+          Number(draftOpeningStock) || 0,
+          product.nozzleNames.map((_, i) => Number(draftOpeningMeters[i]) || 0)
+        );
+        setOpeningPanelOpen(false);
+      };
+
+      return (
+        <div className="pb-28">
+          <main className="max-w-5xl mx-auto px-4 py-5 space-y-5">
+            {/* Active Entry Date Banner + Opening Setup */}
+            <div className="bg-white px-4 py-3 rounded-2xl border border-slate-200 shadow-2xs space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <span className="px-2.5 py-1 rounded-lg bg-slate-900 text-white font-mono text-xs font-extrabold">
+                    {formattedCurrentDate}
+                  </span>
+                  <span className="text-xs sm:text-sm font-bold text-slate-700">
+                    {product.name} Daily Entry (Day {selectedDay} of {maxDaysInMonth})
+                  </span>
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className="text-xs font-mono text-slate-500">
+                    Opening Stock: <strong className="text-slate-800">{fmtInt(dayContext.prevBookClosing)} L</strong>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setOpeningPanelOpen((v) => !v)}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 cursor-pointer"
+                  >
+                    <SlidersIcon className="w-3.5 h-3.5" />
+                    <span>{openingPanelOpen ? 'Hide Opening Setup' : 'Set Opening Stock & Meters'}</span>
+                  </button>
+                </div>
+              </div>
+
+              {openingPanelOpen && (
+                <div className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-xs font-extrabold uppercase tracking-wider text-amber-950">
+                        {product.name} Opening Stock &amp; Opening Nozzle Meters (01 {SHORT_MONTH_NAMES[monthIndex]} {year})
+                      </h3>
+                      <p className="text-[11px] text-amber-800">
+                        Enter your starting stock and initial meter readings once before logging Day 1.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleApplyOpening}
+                      className="px-3.5 py-1.5 rounded-xl text-xs font-extrabold bg-slate-900 hover:bg-slate-800 text-white cursor-pointer"
+                    >
+                      Apply Opening Values
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="bg-white p-2.5 rounded-xl border border-amber-200">
+                      <label className="text-[11px] font-bold text-slate-600 block mb-1">
+                        Opening Stock (Liters)
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        step="any"
+                        placeholder="0"
+                        value={draftOpeningStock}
+                        onChange={(e) => setDraftOpeningStock(e.target.value)}
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-mono text-sm font-extrabold text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-2 bg-white p-2.5 rounded-xl border border-amber-200">
+                      <label className="text-[11px] font-bold text-slate-600 block mb-1.5">
+                        Opening Nozzle Meters (No Commas)
+                      </label>
+                      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                        {product.nozzleNames.map((nName, idx) => (
+                          <div key={nName}>
+                            <span className="text-[10px] font-bold text-slate-500 block">{nName}</span>
+                            <input
+                              type="number"
+                              min={0}
+                              step="any"
+                              placeholder="0"
+                              value={draftOpeningMeters[idx] ?? ''}
+                              onChange={(e) => {
+                                const next = [...draftOpeningMeters];
+                                next[idx] = e.target.value;
+                                setDraftOpeningMeters(next);
+                              }}
+                              className="w-full px-2 py-1 rounded-lg border border-slate-300 font-mono text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* STEP 1: RECEIPT & TESTING */}
+            <section className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-2xs">
+              <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center gap-2">
+                  <span className="w-6 h-6 rounded-full bg-slate-900 text-white text-xs font-extrabold flex items-center justify-center">
+                    1
+                  </span>
+                  <h2 className="text-sm sm:text-base font-extrabold text-slate-900">
+                    Tanker Receipt &amp; Testing
+                  </h2>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200/90 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                      Receipt (Liters)
+                    </label>
+                    <div className="flex items-center gap-1">
+                      {receiptPresets.map((val) => (
+                        <button
+                          key={val}
+                          type="button"
+                          onClick={() => setReceipt(val)}
+                          className={`px-2 py-0.5 rounded-md text-xs font-mono font-bold border transition cursor-pointer ${
+                            Number(receipt) === val
+                              ? 'bg-blue-600 text-white border-blue-600'
+                              : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-100'
+                          }`}
+                        >
+                          {val === 0 ? '0' : `${val / 1000}k`}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <input
+                    type="number"
+                    min={0}
+                    step="any"
+                    value={receipt}
+                    onChange={(e) => setReceipt(e.target.value)}
+                    onFocus={(e) => e.target.select()}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-mono text-lg font-extrabold text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  />
+                </div>
+
+                <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200/90 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                      Testing (Liters)
+                    </label>
+                    <div className="flex items-center gap-1">
+                      {testingPresets.map((val) => (
+                        <button
+                          key={val}
+                          type="button"
+                          onClick={() => setTesting(val)}
+                          className={`px-2 py-0.5 rounded-md text-xs font-mono font-bold border transition cursor-pointer ${
+                            Number(testing) === val
+                              ? 'bg-slate-900 text-white border-slate-900'
+                              : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-100'
+                          }`}
+                        >
+                          {val}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <input
+                    type="number"
+                    min={0}
+                    step="any"
+                    value={testing}
+                    onChange={(e) => setTesting(e.target.value)}
+                    onFocus={(e) => e.target.select()}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-mono text-lg font-extrabold text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-slate-900"
+                  />
+                </div>
+              </div>
+            </section>
+
+            {/* STEP 2: CLOSING METERS */}
+            <section className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-2xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <div className="flex items-center gap-2">
+                  <span className="w-6 h-6 rounded-full bg-slate-900 text-white text-xs font-extrabold flex items-center justify-center">
+                    2
+                  </span>
+                  <h2 className="text-sm sm:text-base font-extrabold text-slate-900">
+                    Closing Meter Readings
+                  </h2>
+                  <span className="hidden md:inline-block text-xs text-slate-500">
+                    (Press <kbd className="px-1.5 py-0.5 text-[11px] bg-slate-100 border border-slate-300 rounded font-mono">Enter</kbd> to jump to next nozzle)
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleFillUnchanged}
+                  className="px-3 py-1 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 cursor-pointer"
+                >
+                  Reset All to Prev
+                </button>
+              </div>
+
+              {live.hasCommittedInvalidMeter && (
+                <div className="mb-3 px-3.5 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2">
+                  <AlertTriangleIcon className="w-4 h-4 shrink-0" />
+                  <span>One or more closing readings are lower than the previous day’s reading.</span>
+                </div>
+              )}
+
+              <div className="grid grid-cols-12 gap-2 px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-100">
+                <div className="col-span-3">Nozzle</div>
+                <div className="col-span-3 text-right">Prev Reading</div>
+                <div className="col-span-4 text-right">Closing Meter</div>
+                <div className="col-span-2 text-right">Sale (L)</div>
+              </div>
+
+              <div className="divide-y divide-slate-100">
+                {product.nozzleNames.map((nName, idx) => {
+                  const prevVal = Number(dayContext.prevMeters[idx]) || 0;
+                  const diff = live.nozzleDiffs[idx] ?? 0;
+                  const isEditingThis = focusedMeterIdx === idx;
+                  const isCommitted = attemptedSubmit || (touchedMeters[idx] && !isEditingThis);
+                  const isChanged = diff > 0;
+                  const isNegative = diff < 0 && isCommitted;
+
+                  return (
+                    <div
+                      key={nName}
+                      className={`grid grid-cols-12 gap-2 items-center px-3 py-2 transition ${
+                        isNegative
+                          ? 'bg-rose-50/80'
+                          : isChanged
+                          ? 'bg-emerald-50/40'
+                          : 'hover:bg-slate-50/70'
+                      }`}
+                    >
+                      <div className="col-span-3 flex items-center gap-2">
+                        <span
+                          className={`w-2 h-2 rounded-full shrink-0 ${
+                            isNegative
+                              ? 'bg-rose-500'
+                              : isChanged
+                              ? 'bg-emerald-500'
+                              : 'bg-slate-300'
+                          }`}
+                        />
+                        <span className="text-xs sm:text-sm font-bold text-slate-800">{nName}</span>
+                      </div>
+
+                      <div className="col-span-3 text-right font-mono text-xs sm:text-sm text-slate-500 tabular-nums">
+                        {fmtMeter(prevVal)}
+                      </div>
+
+                      <div className="col-span-4">
+                        <input
+                          ref={(el) => (meterInputRefs.current[idx] = el)}
+                          type="number"
+                          step="any"
+                          value={meters[idx] ?? ''}
+                          onChange={(e) => {
+                            const updated = [...meters];
+                            updated[idx] = e.target.value;
+                            setMeters(updated);
+                          }}
+                          onFocus={(e) => {
+                            setFocusedMeterIdx(idx);
+                            e.target.select();
+                          }}
+                          onBlur={() => {
+                            setFocusedMeterIdx((curr) => (curr === idx ? null : curr));
+                            setTouchedMeters((prev) => ({ ...prev, [idx]: true }));
+                          }}
+                          onKeyDown={(e) => handleNozzleKeyDown(e, idx)}
+                          className={`w-full text-right px-3 py-2 rounded-xl font-mono text-sm sm:text-base font-extrabold tabular-nums border transition focus:outline-none focus:ring-2 ${
+                            isNegative
+                              ? 'border-rose-400 bg-white text-rose-700 focus:ring-rose-500'
+                              : isChanged
+                              ? 'border-emerald-400 bg-white text-slate-900 focus:ring-emerald-600'
+                              : 'border-slate-200 bg-slate-50/70 text-slate-600 focus:bg-white focus:border-slate-400 focus:ring-slate-900'
+                          }`}
+                        />
+                      </div>
+
+                      <div className="col-span-2 text-right font-mono tabular-nums">
+                        {isNegative ? (
+                          <span className="inline-block px-2 py-0.5 rounded-md text-xs font-bold bg-rose-600 text-white">
+                            {fmtInt(diff)}
+                          </span>
+                        ) : isEditingThis && diff < 0 ? (
+                          <span className="text-xs font-semibold text-slate-400">Typing...</span>
+                        ) : isChanged ? (
+                          <span className="inline-block px-2 py-0.5 rounded-md text-xs sm:text-sm font-extrabold bg-emerald-100 text-emerald-800">
+                            +{fmtInt(diff)}
+                          </span>
+                        ) : (
+                          <span className="text-xs text-slate-400">Same</span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* STEP 3: TANK DIP & STOCK */}
+            <section
+              className={`bg-white rounded-2xl border p-4 sm:p-5 shadow-2xs transition ${
+                attemptedSubmit && !tankValidation.allValid
+                  ? 'border-rose-400 ring-2 ring-rose-100'
+                  : 'border-slate-200'
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <div className="flex items-center gap-2">
+                  <span className="w-6 h-6 rounded-full bg-slate-900 text-white text-xs font-extrabold flex items-center justify-center">
+                    3
+                  </span>
+                  <h2 className="text-sm sm:text-base font-extrabold text-slate-900">
+                    Tank Dip &amp; Stock
+                  </h2>
+                  <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                    * Required
+                  </span>
+                </div>
+              </div>
+
+              {attemptedSubmit && !tankValidation.allValid && (
+                <div className="mb-3 px-3.5 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold flex items-center gap-2">
+                  <AlertTriangleIcon className="w-4 h-4 shrink-0" />
+                  <span>Enter Tank Dip &amp; Stock for all tanks before saving.</span>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {product.tankConfigs.map((tankCfg, idx) => {
+                  const status = tankValidation.perTank[idx] || { dipValid: true, stockValid: true };
+                  const showDipError = attemptedSubmit && !status.dipValid;
+                  const showStockError = attemptedSubmit && !status.stockValid;
+
+                  return (
+                    <div
+                      key={tankCfg.id}
+                      className={`p-3.5 rounded-xl border space-y-2 transition ${
+                        showDipError || showStockError
+                          ? 'bg-rose-50/40 border-rose-300'
+                          : 'bg-slate-50 border-slate-200/90'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-extrabold text-slate-800">{tankCfg.name}</span>
+                        <span className="text-[11px] font-semibold text-rose-600">* Mandatory</span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="text-[11px] font-bold text-slate-600 block mb-1">
+                            Dip (cm) <span className="text-rose-600">*</span>
+                          </label>
+                          <input
+                            ref={(el) => (tankDipRefs.current[idx] = el)}
+                            type="number"
+                            min={0}
+                            step="any"
+                            required
+                            placeholder="Required"
+                            value={tanks[idx]?.dip ?? ''}
+                            onChange={(e) => {
+                              const updated = [...tanks];
+                              updated[idx] = { ...updated[idx], dip: e.target.value };
+                              setTanks(updated);
+                            }}
+                            onFocus={(e) => e.target.select()}
+                            onKeyDown={(e) => handleTankDipKeyDown(e, idx)}
+                            className={`w-full px-3 py-2 rounded-xl border bg-white font-mono text-sm font-bold text-slate-900 tabular-nums focus:outline-none focus:ring-2 ${
+                              showDipError
+                                ? 'border-rose-500 ring-2 ring-rose-200 focus:ring-rose-500'
+                                : 'border-slate-300 focus:ring-blue-600'
+                            }`}
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[11px] font-bold text-slate-600 block mb-1">
+                            Stock (Liters) <span className="text-rose-600">*</span>
+                          </label>
+                          <input
+                            ref={(el) => (tankStockRefs.current[idx] = el)}
+                            type="number"
+                            min={0}
+                            step="any"
+                            required
+                            placeholder="Required"
+                            value={tanks[idx]?.stock ?? ''}
+                            onChange={(e) => {
+                              const updated = [...tanks];
+                              updated[idx] = { ...updated[idx], stock: e.target.value };
+                              setTanks(updated);
+                            }}
+                            onFocus={(e) => e.target.select()}
+                            onKeyDown={(e) => handleTankStockKeyDown(e, idx)}
+                            className={`w-full px-3 py-2 rounded-xl border bg-white font-mono text-sm font-extrabold text-slate-900 tabular-nums focus:outline-none focus:ring-2 ${
+                              showStockError
+                                ? 'border-rose-500 ring-2 ring-rose-200 focus:ring-rose-500'
+                                : 'border-slate-300 focus:ring-blue-600'
+                            }`}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          </main>
+
+          {/* STICKY BOTTOM ACTION BAR WITH ALLOWABLE VARIATION LIMIT */}
+          <div className="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-xs border-t border-slate-200 shadow-[0_-4px_20px_rgba(15,23,42,0.06)]">
+            <div className="max-w-5xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-3 sm:gap-5 font-mono tabular-nums">
+                <div>
+                  <div className="text-[10px] font-sans font-bold uppercase text-slate-400">
+                    Meter Sale
+                  </div>
+                  <div className="text-sm sm:text-base font-extrabold text-slate-800">
+                    {fmtInt(live.meterSale)} L
+                  </div>
+                </div>
+
+                <div>
+                  <div className="text-[10px] font-sans font-bold uppercase text-slate-400">
+                    Net Sale
+                  </div>
+                  <div className="text-sm sm:text-base font-extrabold text-emerald-700">
+                    {fmtInt(live.actualSale)} L
+                  </div>
+                </div>
+
+                <div>
+                  <div className="text-[10px] font-sans font-bold uppercase text-slate-400">
+                    Book Closing
+                  </div>
+                  <div className="text-sm sm:text-base font-extrabold text-slate-900">
+                    {fmtInt(live.bookClosing)} L
+                  </div>
+                </div>
+
+                <div className="hidden sm:block">
+                  <div className="text-[10px] font-sans font-bold uppercase text-slate-400">
+                    Dip Stock
+                  </div>
+                  <div className="text-sm sm:text-base font-extrabold text-blue-700">
+                    {fmtInt(live.dipStock)} L
+                  </div>
+                </div>
+
+                <div className="hidden md:block">
+                  <div className="text-[10px] font-sans font-bold uppercase text-slate-400">
+                    Variation
+                  </div>
+                  <div
+                    className={`text-sm sm:text-base font-extrabold ${
+                      live.variation >= 0
+                        ? 'text-emerald-600'
+                        : live.isWithinLimit
+                        ? 'text-amber-600'
+                        : 'text-rose-600'
+                    }`}
+                  >
+                    {fmtSigned(live.variation)} L
+                  </div>
+                </div>
+
+                <div className="pl-3 border-l border-slate-200">
+                  <div className="text-[10px] font-sans font-bold uppercase text-slate-400">
+                    Limit ({product.id === 'diesel' ? '0.2%' : '0.75%'} MTD)
+                  </div>
+                  <div
+                    className={`text-sm sm:text-base font-extrabold ${
+                      live.isWithinLimit ? 'text-slate-700' : 'text-rose-600'
+                    }`}
+                    title={`Month-to-date sale: ${fmtInt(live.mtdTotalSale)} L`}
+                  >
+                    -{fmtDec(live.allowableLossLimit, 1)} L
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={submitForm}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm sm:text-base font-extrabold bg-emerald-600 hover:bg-emerald-500 active:scale-[0.99] text-white shadow-sm transition cursor-pointer"
+              >
+                <span>
+                  {dayContext.existing
+                    ? `Update ${formattedCurrentDate}`
+                    : `Save ${formattedCurrentDate}`}
+                  {selectedDay < maxDaysInMonth ? ' & Next' : ''}
+                </span>
+                <ArrowRightIcon className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // ============================================================================
+    // 6. REGISTER VIEW
+    // ============================================================================
+
+    function RegisterView({
+      product,
+      ledger,
+      monthIndex,
+      year,
+      maxDaysInMonth,
+      onEditDay,
+      onDeleteDay,
+      onQuickAdd
+    }) {
+      const { rows, summary } = ledger;
+      const currentMonthLabel = getMonthLabel(monthIndex, year);
+      const isDiesel = product.id === 'diesel';
+      const totalColSpan = isDiesel ? 16 : 14;
+
+      return (
+        <main className="w-full max-w-full px-2 sm:px-3 py-4 space-y-4">
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+            <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-2xs">
+              <div className="text-[11px] font-bold uppercase text-slate-400">Opening Stock</div>
+              <div className="text-base sm:text-lg font-mono font-extrabold text-slate-900 mt-0.5 tabular-nums">
+                {fmtInt(summary.openingStock)} L
+              </div>
+            </div>
+
+            <div className="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-2xs">
+              <div className="text-[11px] font-bold uppercase text-slate-400">Total Receipts</div>
+              <div className="text-base sm:text-lg font-mono font-extrabold text-blue-700 mt-0.5 tabular-nums">
+                +{fmtInt(summary.totalReceipts)} L
+              </div>
+            </div>
+
+            <div className="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-2xs">
+              <div className="text-[11px] font-bold uppercase text-slate-400">Total Actual Sales</div>
+              <div className="text-base sm:text-lg font-mono font-extrabold text-emerald-700 mt-0.5 tabular-nums">
+                {fmtInt(summary.totalActualSale)} L
+              </div>
+            </div>
+
+            <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-2xs">
+              <div className="text-[11px] font-bold uppercase text-slate-400">Closing Stock</div>
+              <div className="text-base sm:text-lg font-mono font-extrabold text-slate-900 mt-0.5 tabular-nums">
+                {fmtInt(summary.bookClosingFinal)} L
+              </div>
+            </div>
+
+            <div
+              className={`col-span-2 sm:col-span-1 p-3 rounded-xl border shadow-2xs ${
+                summary.isWithinTolerance
+                  ? 'bg-emerald-50/70 border-emerald-200'
+                  : 'bg-rose-50/70 border-rose-200'
+              }`}
+            >
+              <div className="text-[11px] font-bold uppercase text-slate-500">Dip Variation</div>
+              <div
+                className={`text-base sm:text-lg font-mono font-extrabold mt-0.5 tabular-nums ${
+                  summary.isWithinTolerance ? 'text-emerald-700' : 'text-rose-700'
+                }`}
+              >
+                {fmtSigned(summary.cumulativeVariation)} L
+              </div>
+              <div className="text-[10px] font-semibold text-slate-500 mt-0.5">
+                Limit: -{fmtDec(summary.permissibleLoss, 1)} L
+              </div>
+            </div>
+          </div>
+
+          <div className="w-full bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+            <div className="px-3 py-2.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 bg-slate-50/70">
+              <div>
+                <h2 className="text-sm font-extrabold text-slate-900">
+                  {product.name} Register — {currentMonthLabel}
+                </h2>
+                <p className="text-[11px] text-slate-500">
+                  {rows.length} of {maxDaysInMonth} days recorded
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onQuickAdd}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold bg-slate-900 hover:bg-slate-800 text-white cursor-pointer"
+              >
+                <ZapIcon className="w-3.5 h-3.5 text-emerald-400" />
+                <span>Log Next Day</span>
+              </button>
+            </div>
+
+            <div className="w-full overflow-x-auto lg:overflow-x-visible">
+              <table className="w-full table-auto text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase leading-tight tracking-tight text-slate-600">
+                    <th className="py-2 px-1.5 border-r border-slate-200">Date</th>
+                    <th className="py-2 px-1 text-right">Opening Stock</th>
+                    <th className="py-2 px-1 text-right">Receipts</th>
+                    <th className="py-2 px-1 text-right">Total</th>
+                    <th className="py-2 px-1 text-right">Actual Sales</th>
+                    <th className="py-2 px-1 text-right">Closing Stock</th>
+                    <th className="py-2 px-1 text-right">Dip Stock</th>
+                    <th className="py-2 px-1 text-right">Variation</th>
+                    <th className="py-2 px-1 text-right border-l border-slate-200">
+                      Gross Meter Reading
+                    </th>
+                    <th className="py-2 px-1 text-right">Testing</th>
+                    <th className="py-2 px-1 text-right border-r border-slate-200">Actual Sales</th>
+                    {isDiesel ? (
+                      <>
+                        <th className="py-2 px-1 text-right bg-emerald-50/40">70 KL DIP</th>
+                        <th className="py-2 px-1 text-right bg-emerald-50/40 border-r border-slate-200">
+                          70KL Stock
+                        </th>
+                        <th className="py-2 px-1 text-right bg-blue-50/40">45 KL DIP</th>
+                        <th className="py-2 px-1 text-right bg-blue-50/40 border-r border-slate-200">
+                          45KL Stock
+                        </th>
+                      </>
+                    ) : (
+                      <>
+                        <th className="py-2 px-1 text-right bg-blue-50/40">20 KL DIP</th>
+                        <th className="py-2 px-1 text-right bg-blue-50/40 border-r border-slate-200">
+                          20KL Stock
+                        </th>
+                      </>
+                    )}
+                    <th className="py-2 px-1.5 text-right">Act.</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 font-mono text-[11px] xl:text-xs tabular-nums">
+                  {rows.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={totalColSpan}
+                        className="py-8 text-center font-sans text-sm text-slate-500"
+                      >
+                        No entries recorded yet for {currentMonthLabel}. Click &ldquo;Log Next Day&rdquo; to begin.
+                      </td>
+                    </tr>
+                  ) : (
+                    rows.map((r) => (
+                      <tr key={r.day} className="group hover:bg-slate-50/90 transition">
+                        <td className="py-1.5 px-1.5 font-sans font-bold text-slate-800 whitespace-nowrap border-r border-slate-200">
+                          {formatCalendarDate(r.day, monthIndex, year)}
+                        </td>
+                        <td className="py-1.5 px-1 text-right text-slate-600">
+                          {fmtInt(r.openingStock)}
+                        </td>
+                        <td className="py-1.5 px-1 text-right">
+                          {r.receipt > 0 ? (
+                            <span className="px-1 py-0.5 rounded bg-blue-50 text-blue-700 font-bold">
+                              +{fmtInt(r.receipt)}
+                            </span>
+                          ) : (
+                            <span className="text-slate-300">0</span>
+                          )}
+                        </td>
+                        <td className="py-1.5 px-1 text-right font-semibold text-slate-800">
+                          {fmtInt(r.totalAvailable)}
+                        </td>
+                        <td className="py-1.5 px-1 text-right font-bold text-emerald-700">
+                          {fmtInt(r.actualSale)}
+                        </td>
+                        <td className="py-1.5 px-1 text-right font-semibold text-slate-900">
+                          {fmtInt(r.bookClosing)}
+                        </td>
+                        <td className="py-1.5 px-1 text-right text-blue-700 font-semibold">
+                          {fmtInt(r.dipStock)}
+                        </td>
+                        <td
+                          className={`py-1.5 px-1 text-right font-bold ${
+                            r.variation >= 0 ? 'text-emerald-600' : 'text-amber-600'
+                          }`}
+                        >
+                          {fmtSigned(r.variation)}
+                        </td>
+                        <td className="py-1.5 px-1 text-right text-slate-800 border-l border-slate-200">
+                          {fmtInt(r.meterSale)}
+                        </td>
+                        <td className="py-1.5 px-1 text-right text-slate-600">
+                          {fmtInt(r.testing)}
+                        </td>
+                        <td className="py-1.5 px-1 text-right font-bold text-emerald-700 border-r border-slate-200">
+                          {fmtInt(r.actualSale)}
+                        </td>
+                        {isDiesel ? (
+                          <>
+                            <td className="py-1.5 px-1 text-right text-slate-600 bg-emerald-50/20">
+                              {r.tanks[0]?.dip ?? 0}
+                            </td>
+                            <td className="py-1.5 px-1 text-right font-semibold text-slate-800 bg-emerald-50/20 border-r border-slate-200">
+                              {fmtInt(r.tanks[0]?.stock ?? 0)}
+                            </td>
+                            <td className="py-1.5 px-1 text-right text-slate-600 bg-blue-50/20">
+                              {r.tanks[1]?.dip ?? 0}
+                            </td>
+                            <td className="py-1.5 px-1 text-right font-semibold text-slate-800 bg-blue-50/20 border-r border-slate-200">
+                              {fmtInt(r.tanks[1]?.stock ?? 0)}
+                            </td>
+                          </>
+                        ) : (
+                          <>
+                            <td className="py-1.5 px-1 text-right text-slate-600 bg-blue-50/20">
+                              {r.tanks[0]?.dip ?? 0}
+                            </td>
+                            <td className="py-1.5 px-1 text-right font-semibold text-slate-800 bg-blue-50/20 border-r border-slate-200">
+                              {fmtInt(r.tanks[0]?.stock ?? 0)}
+                            </td>
+                          </>
+                        )}
+                        <td className="py-1.5 px-1 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-0.5">
+                            <button
+                              type="button"
+                              onClick={() => onEditDay(r.day)}
+                              className="p-1 rounded text-slate-500 hover:text-slate-900 hover:bg-slate-200/70 cursor-pointer"
+                              title="Edit this day"
+                            >
+                              <Edit3Icon className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onDeleteDay(r.day)}
+                              className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                              title="Delete this day"
+                            >
+                              <Trash2Icon className="w-3 h-3" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+                {rows.length > 0 && (
+                  <tfoot>
+                    <tr className="border-t-2 border-slate-300 bg-slate-100 font-mono text-[11px] xl:text-xs font-extrabold text-slate-900 tabular-nums">
+                      <td className="py-2 px-1.5 font-sans uppercase border-r border-slate-200">
+                        TOTAL
+                      </td>
+                      <td className="py-2 px-1 text-right">{fmtInt(summary.openingStock)}</td>
+                      <td className="py-2 px-1 text-right text-blue-700">
+                        {fmtInt(summary.totalReceipts)}
+                      </td>
+                      <td className="py-2 px-1 text-right">{fmtInt(summary.totalStock)}</td>
+                      <td className="py-2 px-1 text-right text-emerald-700">
+                        {fmtInt(summary.totalActualSale)}
+                      </td>
+                      <td className="py-2 px-1 text-right">{fmtInt(summary.bookClosingFinal)}</td>
+                      <td className="py-2 px-1 text-right text-blue-700">
+                        {fmtInt(summary.latestDipStock)}
+                      </td>
+                      <td
+                        className={`py-2 px-1 text-right ${
+                          summary.cumulativeVariation >= 0 ? 'text-emerald-700' : 'text-amber-700'
+                        }`}
+                      >
+                        {fmtSigned(summary.cumulativeVariation)}
+                      </td>
+                      <td className="py-2 px-1 text-right border-l border-slate-200">
+                        {fmtInt(summary.totalMeterSale)}
+                      </td>
+                      <td className="py-2 px-1 text-right">{fmtInt(summary.totalTesting)}</td>
+                      <td className="py-2 px-1 text-right text-emerald-700 border-r border-slate-200">
+                        {fmtInt(summary.totalActualSale)}
+                      </td>
+                      {isDiesel ? (
+                        <>
+                          <td className="py-2 px-1 text-right text-slate-400">—</td>
+                          <td className="py-2 px-1 text-right border-r border-slate-200">
+                            {fmtInt(rows[rows.length - 1]?.tanks[0]?.stock ?? 0)}
+                          </td>
+                          <td className="py-2 px-1 text-right text-slate-400">—</td>
+                          <td className="py-2 px-1 text-right border-r border-slate-200">
+                            {fmtInt(rows[rows.length - 1]?.tanks[1]?.stock ?? 0)}
+                          </td>
+                        </>
+                      ) : (
+                        <>
+                          <td className="py-2 px-1 text-right text-slate-400">—</td>
+                          <td className="py-2 px-1 text-right border-r border-slate-200">
+                            {fmtInt(rows[rows.length - 1]?.tanks[0]?.stock ?? 0)}
+                          </td>
+                        </>
+                      )}
+                      <td className="py-2 px-1" />
+                    </tr>
+                  </tfoot>
+                )}
+              </table>
+            </div>
+
+            <div className="bg-slate-900 text-white px-4 py-4 grid grid-cols-1 sm:grid-cols-3 gap-4 border-t border-slate-800">
+              <div>
+                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  {product.lossLabel}
+                </div>
+                <div className="text-base font-mono font-extrabold text-amber-300 mt-0.5 tabular-nums">
+                  {fmtDec(summary.permissibleLoss, 3)} L
+                </div>
+              </div>
+
+              <div>
+                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  Actual Closing Balance
+                </div>
+                <div className="text-base font-mono font-extrabold text-emerald-400 mt-0.5 tabular-nums">
+                  {fmtDec(summary.actualClosingBalance, 3)} L
+                </div>
+              </div>
+
+              <div className="flex items-center sm:justify-end">
+                <span
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold ${
+                    summary.isWithinTolerance
+                      ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                      : 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
+                  }`}
+                >
+                  <CheckIcon className="w-3.5 h-3.5" />
+                  {summary.isWithinTolerance
+                    ? 'Loss Within Permissible Limit'
+                    : 'Exceeds Permissible Loss Limit'}
+                </span>
+              </div>
+            </div>
+          </div>
+        </main>
+      );
+    }
+
+    // ============================================================================
+    // 7. METER SHEET VIEW
+    // ============================================================================
+
+    function MeterSheetView({
+      product,
+      ledger,
+      monthIndex,
+      year,
+      maxDaysInMonth,
+      onEditDay,
+      onQuickAdd
+    }) {
+      const { rows, summary } = ledger;
+      const currentMonthLabel = getMonthLabel(monthIndex, year);
+
+      const perNozzleTotals = useMemo(() => {
+        return product.nozzleNames.map((_, idx) =>
+          rows.reduce((sum, r) => sum + (Number(r.nozzleSales[idx]) || 0), 0)
+        );
+      }, [rows, product.nozzleNames]);
+
+      const totalColSpan = 1 + product.nozzleNames.length * 2 + 2;
+
+      return (
+        <main className="w-full max-w-full px-2 sm:px-3 py-4 space-y-4">
+          <div className="w-full bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+            <div className="px-3 py-2.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 bg-slate-50/70">
+              <div>
+                <h2 className="text-sm font-extrabold text-slate-900">
+                  {product.name} Meter Sheet — {currentMonthLabel}
+                </h2>
+                <p className="text-[11px] text-slate-500">
+                  Opening meters, daily closing nozzle readings &amp; individual nozzle sales ({rows.length}/{maxDaysInMonth} days recorded)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onQuickAdd}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold bg-slate-900 hover:bg-slate-800 text-white cursor-pointer"
+              >
+                <ZapIcon className="w-3.5 h-3.5 text-emerald-400" />
+                <span>Log Next Day</span>
+              </button>
+            </div>
+
+            <div className="w-full overflow-x-auto xl:overflow-x-visible">
+              <table className="w-full table-auto text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase leading-tight tracking-tight text-slate-600">
+                    <th className="py-2 px-1.5 border-r border-slate-200 whitespace-nowrap">Date</th>
+                    {product.nozzleNames.map((nName, idx) => (
+                      <React.Fragment key={nName}>
+                        <th
+                          className={`py-2 px-1 text-right whitespace-nowrap ${
+                            idx % 2 === 1 ? 'bg-slate-100/70' : ''
+                          }`}
+                        >
+                          {nName}
+                        </th>
+                        <th
+                          className={`py-2 px-1 text-right border-r border-slate-200 whitespace-nowrap ${
+                            idx % 2 === 1 ? 'bg-slate-100/70' : ''
+                          }`}
+                        >
+                          Sale
+                        </th>
+                      </React.Fragment>
+                    ))}
+                    <th className="py-2 px-1.5 text-right bg-emerald-50/50 text-emerald-900 whitespace-nowrap">
+                      Total Sale
+                    </th>
+                    <th className="py-2 px-1 text-right">Edit</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 font-mono text-[11px] xl:text-xs tabular-nums">
+                  <tr className="bg-amber-50/60 border-b border-amber-200 font-bold text-slate-800">
+                    <td className="py-1.5 px-1.5 font-sans text-[11px] font-extrabold uppercase text-amber-900 border-r border-slate-200 whitespace-nowrap">
+                      OP. METER
+                    </td>
+                    {product.nozzleNames.map((nName, idx) => (
+                      <React.Fragment key={nName}>
+                        <td className="py-1.5 px-1 text-right text-slate-900">
+                          {fmtMeter(product.openingMeters[idx] ?? 0)}
+                        </td>
+                        <td className="py-1.5 px-1 text-right text-slate-400 border-r border-slate-200">
+                          —
+                        </td>
+                      </React.Fragment>
+                    ))}
+                    <td className="py-1.5 px-1.5 text-right text-slate-400 bg-emerald-50/30">—</td>
+                    <td className="py-1.5 px-1" />
+                  </tr>
+
+                  {rows.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={totalColSpan}
+                        className="py-8 text-center font-sans text-sm text-slate-500"
+                      >
+                        No meter entries recorded yet for {currentMonthLabel}. Click &ldquo;Log Next Day&rdquo; to begin.
+                      </td>
+                    </tr>
+                  ) : (
+                    rows.map((r) => (
+                      <tr key={r.day} className="hover:bg-slate-50/90 transition">
+                        <td className="py-1.5 px-1.5 font-sans font-bold text-slate-800 whitespace-nowrap border-r border-slate-200">
+                          {formatCalendarDate(r.day, monthIndex, year)}
+                        </td>
+                        {product.nozzleNames.map((nName, idx) => {
+                          const saleVal = Number(r.nozzleSales[idx]) || 0;
+                          const stripeBg = idx % 2 === 1 ? 'bg-slate-50/50' : '';
+                          return (
+                            <React.Fragment key={nName}>
+                              <td className={`py-1.5 px-1 text-right text-slate-700 ${stripeBg}`}>
+                                {fmtMeter(r.meters[idx] ?? 0)}
+                              </td>
+                              <td
+                                className={`py-1.5 px-1 text-right border-r border-slate-200 font-bold ${stripeBg} ${
+                                  saleVal > 0 ? 'text-emerald-700' : 'text-slate-300'
+                                }`}
+                              >
+                                {fmtInt(saleVal)}
+                              </td>
+                            </React.Fragment>
+                          );
+                        })}
+                        <td className="py-1.5 px-1.5 text-right font-extrabold text-emerald-800 bg-emerald-50/40">
+                          {fmtInt(r.meterSale)}
+                        </td>
+                        <td className="py-1.5 px-1 text-right">
+                          <button
+                            type="button"
+                            onClick={() => onEditDay(r.day)}
+                            className="p-1 rounded text-slate-500 hover:text-slate-900 hover:bg-slate-200/70 cursor-pointer"
+                            title="Edit this day's meters"
+                          >
+                            <Edit3Icon className="w-3 h-3" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+
+                {rows.length > 0 && (
+                  <tfoot>
+                    <tr className="border-t-2 border-slate-300 bg-slate-100 font-mono text-[11px] xl:text-xs font-extrabold text-slate-900 tabular-nums">
+                      <td className="py-2 px-1.5 font-sans uppercase border-r border-slate-200">
+                        TOTAL
+                      </td>
+                      {product.nozzleNames.map((nName, idx) => (
+                        <React.Fragment key={nName}>
+                          <td className="py-2 px-1 text-right text-slate-700">
+                            {fmtMeter(summary.lastMeters[idx] ?? 0)}
+                          </td>
+                          <td className="py-2 px-1 text-right text-emerald-700 border-r border-slate-200">
+                            {fmtInt(perNozzleTotals[idx])}
+                          </td>
+                        </React.Fragment>
+                      ))}
+                      <td className="py-2 px-1.5 text-right text-emerald-800 bg-emerald-100/70">
+                        {fmtInt(summary.totalMeterSale)}
+                      </td>
+                      <td className="py-2 px-1" />
+                    </tr>
+                  </tfoot>
+                )}
+              </table>
+            </div>
+          </div>
+        </main>
+      );
+    }
+
+    // ============================================================================
+    // 8. START NEXT MONTH ROLLOVER MODAL
+    // ============================================================================
+
+    function RolloverModal({ data, onClose, onConfirm }) {
+      const currentMonthIdx = data.monthIndex ?? 11;
+      const currentYear = data.year ?? 2026;
+
+      const defaultNextMonthIdx = (currentMonthIdx + 1) % 12;
+      const defaultNextYear = currentMonthIdx === 11 ? currentYear + 1 : currentYear;
+
+      const [targetMonthIndex, setTargetMonthIndex] = useState(defaultNextMonthIdx);
+      const [targetYear, setTargetYear] = useState(defaultNextYear);
+      const [basis, setBasis] = useState('dip');
+
+      const targetDays = getDaysInMonth(targetYear, targetMonthIndex);
+
+      return (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-5 shadow-xl space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-extrabold text-slate-900">Start Next Month</h3>
+              <button
+                type="button"
+                onClick={onClose}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+              >
+                <XIcon className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Carries forward the latest closing nozzle meters (without commas) and closing stock for both{' '}
+              <strong>Diesel</strong> and <strong>Petrol</strong> into a fresh monthly register.
+            </p>
+
+            <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-slate-700">Target Month</span>
+                <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-700">
+                  {targetDays} Calendar Days
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <select
+                  value={targetMonthIndex}
+                  onChange={(e) => setTargetMonthIndex(Number(e.target.value))}
+                  className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-900"
+                >
+                  {MONTH_NAMES.map((mName, idx) => (
+                    <option key={mName} value={idx}>
+                      {mName}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={targetYear}
+                  onChange={(e) => setTargetYear(Number(e.target.value))}
+                  className="px-3 py-2 rounded-xl border border-slate-300 bg-white font-mono text-xs font-bold text-slate-900"
+                >
+                  {[2024, 2025, 2026, 2027, 2028].map((yr) => (
+                    <option key={yr} value={yr}>
+                      {yr}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-xs font-bold text-slate-700 block">
+                Opening Stock Carry-Forward Basis
+              </label>
+              {[
+                { id: 'dip', title: 'Physical Dip Stock (Recommended)', desc: 'Matches actual tank dip reading' },
+                { id: 'book', title: 'Book Closing Stock', desc: 'Carries forward unadjusted book stock' },
+                { id: 'actual', title: 'Actual Closing Balance', desc: 'Net of permissible handling/evap loss' }
+              ].map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setBasis(opt.id)}
+                  className={`w-full text-left p-3 rounded-xl border transition cursor-pointer ${
+                    basis === opt.id
+                      ? 'border-emerald-600 bg-emerald-50/60'
+                      : 'border-slate-200 hover:bg-slate-50'
+                  }`}
+                >
+                  <div className="text-xs font-extrabold text-slate-900">{opt.title}</div>
+                  <div className="text-[11px] text-slate-500 mt-0.5">{opt.desc}</div>
+                </button>
+              ))}
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => onConfirm({ basis, targetMonthIndex, targetYear })}
+                className="px-4 py-2 rounded-xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs cursor-pointer"
+              >
+                Start {getMonthLabel(targetMonthIndex, targetYear)} ({targetDays} Days)
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
