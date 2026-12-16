@@ -260,7 +260,7 @@
     };
 
     const STORAGE_KEY = 'quickdsr_dec2026_fresh_v4';
-    const PIN_STORAGE_KEY = 'quickdsr_station_pin_v1';
+    const DEFAULT_STATION_KEY = 'affdsr-station';
     const API_ENDPOINT = '/.netlify/functions/dsr';
 
     const MONTH_NAMES = [
@@ -390,7 +390,7 @@
     };
 
     // ============================================================================
-    // 4. MAIN QUICKDSR APPLICATION
+    // 4. MAIN QUICKDSR APPLICATION (AUTOMATIC ZERO-PIN NETLIFY CLOUD SYNC)
     // ============================================================================
 
     function App() {
@@ -424,22 +424,8 @@
       const [rolloverOpen, setRolloverOpen] = useState(false);
       const restoreInputRef = useRef(null);
 
-      // Netlify Cloud Sync state
-      const [stationPin, setStationPin] = useState(() => {
-        try {
-          return localStorage.getItem(PIN_STORAGE_KEY) || '';
-        } catch (e) {
-          return '';
-        }
-      });
-      const [pinDraft, setPinDraft] = useState(() => {
-        try {
-          return localStorage.getItem(PIN_STORAGE_KEY) || '';
-        } catch (e) {
-          return '';
-        }
-      });
-      const [syncStatus, setSyncStatus] = useState('idle');
+      // Automatic Cloud Sync state (no PIN needed)
+      const [syncStatus, setSyncStatus] = useState('syncing');
       const [lastSyncedAt, setLastSyncedAt] = useState(null);
       const skipNextPushRef = useRef(false);
 
@@ -457,16 +443,15 @@
         }
       }, [data]);
 
-      // Push current data to Netlify Blobs cloud
-      const pushToCloud = async (pinToUse, payloadData) => {
-        if (!pinToUse || pinToUse.trim().length < 3) return;
+      // Push current data to Netlify Blobs cloud automatically
+      const pushToCloud = async (payloadData) => {
         setSyncStatus('syncing');
         try {
           const res = await fetch(API_ENDPOINT, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
-              'X-Station-Pin': pinToUse.trim()
+              'X-Station-Pin': DEFAULT_STATION_KEY
             },
             body: JSON.stringify({ data: payloadData })
           });
@@ -480,15 +465,14 @@
         }
       };
 
-      // Pull latest data from Netlify Blobs cloud (or upload local if cloud is empty)
-      const pullFromCloud = async (pinToUse, fallbackLocalData, silent = false) => {
-        if (!pinToUse || pinToUse.trim().length < 3) return;
+      // Pull latest data from Netlify Blobs cloud automatically on page load
+      const pullFromCloud = async (fallbackLocalData, silent = true) => {
         setSyncStatus('syncing');
         try {
           const res = await fetch(API_ENDPOINT, {
             method: 'GET',
             headers: {
-              'X-Station-Pin': pinToUse.trim()
+              'X-Station-Pin': DEFAULT_STATION_KEY
             }
           });
           if (!res.ok) throw new Error('Cloud fetch failed');
@@ -504,58 +488,47 @@
               (remoteData?.petrol?.entries?.length || 0);
 
             if (remoteEntryCount === 0 && localEntryCount > 0) {
-              await pushToCloud(pinToUse, fallbackLocalData);
-              if (!silent) showToast('Uploaded your 15 days of entries to Netlify Cloud!');
+              await pushToCloud(fallbackLocalData);
+              if (!silent) showToast('Synced your 15 days of entries to Cloud!');
               return;
             }
 
             skipNextPushRef.current = true;
             setData(remoteData);
+            const dEntries = remoteData?.diesel?.entries || [];
+            if (dEntries.length > 0) {
+              setSelectedDay(Math.min(Math.max(...dEntries.map((x) => x.day)) + 1, 31));
+            }
             setLastSyncedAt(json.record.updatedAt || Date.now());
             setSyncStatus('synced');
-            if (!silent) showToast('Synced latest register from Netlify Cloud!');
+            if (!silent) showToast('Synced latest register across devices!');
           } else {
-            await pushToCloud(pinToUse, fallbackLocalData);
-            if (!silent) showToast('Connected & uploaded your data to Netlify Cloud!');
+            await pushToCloud(fallbackLocalData);
+            if (!silent) showToast('Synced register to Cloud!');
           }
         } catch (err) {
           console.warn('Cloud pull offline:', err);
           setSyncStatus('offline');
-          if (!silent) showToast('Could not reach Netlify Cloud (saved locally)');
+          if (!silent) showToast('Using offline copy (saved locally)');
         }
       };
 
+      // Automatically connect & sync on page load
       useEffect(() => {
-        if (stationPin && stationPin.trim().length >= 3) {
-          pullFromCloud(stationPin, data, true);
-        }
+        pullFromCloud(data, true);
       }, []);
 
+      // Auto-sync every change to Netlify Cloud automatically
       useEffect(() => {
-        if (!stationPin || stationPin.trim().length < 3) return;
         if (skipNextPushRef.current) {
           skipNextPushRef.current = false;
           return;
         }
         const timer = setTimeout(() => {
-          pushToCloud(stationPin, data);
+          pushToCloud(data);
         }, 400);
         return () => clearTimeout(timer);
-      }, [data, stationPin]);
-
-      const handleConnectPin = (e) => {
-        e.preventDefault();
-        const cleaned = pinDraft.trim();
-        if (cleaned.length < 3) {
-          showToast('Enter a Station PIN of at least 3 characters');
-          return;
-        }
-        try {
-          localStorage.setItem(PIN_STORAGE_KEY, cleaned);
-        } catch (err) {}
-        setStationPin(cleaned);
-        pullFromCloud(cleaned, data, false);
-      };
+      }, [data]);
 
       const showToast = (msg) => {
         setToast(msg);
@@ -762,12 +735,8 @@
               setData(parsed);
               const dEntries = parsed.diesel.entries || [];
               setSelectedDay(dEntries.length > 0 ? Math.min(Math.max(...dEntries.map((x) => x.day)) + 1, 31) : 1);
-              if (stationPin) {
-                pushToCloud(stationPin, parsed);
-                showToast('Restored backup & synced to Netlify Cloud!');
-              } else {
-                showToast('Restored backup! Enter a Station PIN above to sync to Cloud.');
-              }
+              pushToCloud(parsed);
+              showToast('Restored backup & synced across devices!');
             } else {
               showToast('Invalid QuickDSR backup file');
             }
@@ -880,6 +849,37 @@
                     <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200">
                       {maxDaysInMonth} Days
                     </span>
+
+                    {/* Automatic Cloud Sync Status Badge */}
+                    <button
+                      type="button"
+                      onClick={() => pullFromCloud(data, false)}
+                      title="Automatic multi-device sync — click to refresh now"
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold border cursor-pointer ${
+                        syncStatus === 'synced'
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : syncStatus === 'syncing'
+                          ? 'bg-amber-50 text-amber-700 border-amber-200'
+                          : 'bg-slate-100 text-slate-500 border-slate-200'
+                      }`}
+                    >
+                      <CloudIcon className="w-3 h-3" />
+                      <span>
+                        {syncStatus === 'synced'
+                          ? `Synced${
+                              lastSyncedAt
+                                ? ` ${new Date(lastSyncedAt).toLocaleTimeString([], {
+                                    hour: '2-digit',
+                                    minute: '2-digit'
+                                  })}`
+                                : ''
+                            }`
+                          : syncStatus === 'syncing'
+                          ? 'Syncing...'
+                          : 'Local'}
+                      </span>
+                      <RefreshCwIcon className="w-2.5 h-2.5 opacity-70" />
+                    </button>
                   </div>
                 </div>
               </div>
@@ -952,73 +952,6 @@
                     className="hidden"
                   />
                 </div>
-              </div>
-            </div>
-
-            {/* NETLIFY CLOUD SYNC BAR */}
-            <div className="bg-slate-900 text-white border-t border-slate-800">
-              <div className="max-w-5xl mx-auto px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div className="flex items-center gap-2">
-                  <CloudIcon
-                    className={`w-4 h-4 shrink-0 ${
-                      syncStatus === 'synced'
-                        ? 'text-emerald-400'
-                        : syncStatus === 'syncing'
-                        ? 'text-amber-400'
-                        : 'text-slate-400'
-                    }`}
-                  />
-                  {stationPin ? (
-                    <span className="font-semibold text-slate-200">
-                      Netlify Cloud:{' '}
-                      <strong className="font-mono text-emerald-400">{stationPin}</strong>
-                      <span className="text-slate-400 ml-2">
-                        {syncStatus === 'syncing'
-                          ? 'Syncing...'
-                          : syncStatus === 'synced'
-                          ? `Synced${
-                              lastSyncedAt
-                                ? ` (${new Date(lastSyncedAt).toLocaleTimeString([], {
-                                    hour: '2-digit',
-                                    minute: '2-digit'
-                                  })})`
-                                : ''
-                            }`
-                          : 'Saved locally'}
-                      </span>
-                    </span>
-                  ) : (
-                    <span className="text-slate-300">
-                      <strong>Multi-Device Sync:</strong> Enter a Station PIN to sync across PC &amp; Phone
-                    </span>
-                  )}
-                </div>
-
-                <form onSubmit={handleConnectPin} className="flex items-center gap-1.5">
-                  <input
-                    type="text"
-                    placeholder="Station PIN (e.g. aff2026)"
-                    value={pinDraft}
-                    onChange={(e) => setPinDraft(e.target.value)}
-                    className="px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-white font-mono text-xs placeholder:text-slate-500 focus:outline-none focus:border-emerald-400 w-36 sm:w-44"
-                  />
-                  <button
-                    type="submit"
-                    className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs cursor-pointer"
-                  >
-                    {stationPin && pinDraft.trim() === stationPin ? 'Connected' : 'Connect'}
-                  </button>
-                  {stationPin && (
-                    <button
-                      type="button"
-                      onClick={() => pullFromCloud(stationPin, data, false)}
-                      title="Refresh from Netlify Cloud"
-                      className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 cursor-pointer"
-                    >
-                      <RefreshCwIcon className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </form>
               </div>
             </div>
           </header>
