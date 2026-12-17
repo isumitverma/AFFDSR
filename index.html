@@ -507,7 +507,13 @@
 
             if (remoteEntryCount === 0 && localEntryCount > 0) {
               await pushToCloud(fallbackLocalData);
-              if (!silent) showToast('Synced your 15 days of entries to Cloud!');
+              if (!silent) showToast('Synced your entries to Cloud!');
+              return;
+            }
+
+            if (localEntryCount > remoteEntryCount) {
+              await pushToCloud(fallbackLocalData);
+              if (!silent) showToast('Pushed your local entries to Cloud!');
               return;
             }
 
@@ -762,6 +768,8 @@
               throw new Error('Invalid backup format');
             }
             setData(parsed);
+            hasCompletedInitialPullRef.current = true;
+            pushToCloud(parsed);
             const targetEntries = parsed[activeFuel]?.entries || [];
             const newMax = getDaysInMonth(parsed.year ?? year, parsed.monthIndex ?? monthIndex);
             setSelectedDay(
