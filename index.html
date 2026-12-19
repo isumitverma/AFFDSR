@@ -3,19 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Paytm Dispenser &amp; Shift Reconciler</title>
-  <!-- Tailwind CSS -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <title>Station Hub — QuickDSR &amp; Paytm Reconciler</title>
+  <!-- Google Font: Inter & JetBrains Mono -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
-  <!-- React 18 & Babel Standalone -->
-  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
-  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
-  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
-  <!-- SheetJS for robust CSV/XLSX parsing -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet" />
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
       theme: {
@@ -28,16 +22,699 @@
       }
     };
   </script>
+  <!-- React 18 & Babel Standalone -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <!-- SheetJS for robust CSV/XLSX parsing -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 </head>
 <body class="bg-slate-100 text-slate-900 font-sans antialiased">
   <div id="root"></div>
 
   <script type="text/babel">
-    const { useState, useMemo, useRef, useEffect } = React;
+    const { useState, useEffect, useMemo, useRef } = React;
 
-    // =========================================================================
-    // 1. EXACT DISPENSER -> TID -> BAY MAPPING & CLOUD CONFIG
-    // =========================================================================
+    // ============================================================================
+    // 1. SHARED CONFIG & INLINE SVG ICONS
+    // ============================================================================
+    const API_ENDPOINT = '/.netlify/functions/dsr';
+    const DSR_STORAGE_KEY = 'quickdsr_dec2026_fresh_v4';
+    const DSR_CLOUD_KEY = 'quickdsr-station-main';
+    const PAYTM_STORAGE_KEY = 'paytm_reconciler_clean_v1';
+    const PAYTM_CLOUD_KEY = 'paytm-reconciler-main';
+
+    const Icon = ({ children, className = "w-4 h-4" }) => (
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+        {children}
+      </svg>
+    );
+    const HomeIcon = ({ className }) => <Icon className={className}><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><polyline points="9 22 9 12 15 12 15 22" /></Icon>;
+    const FuelIcon = ({ className }) => <Icon className={className}><line x1="3" y1="22" x2="15" y2="22" /><line x1="4" y1="9" x2="14" y2="9" /><path d="M14 22V4a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v18" /><path d="M14 13h2a2 2 0 0 1 2 2v2a2 2 0 0 0 2 2a2 2 0 0 0 2-2V9.83a2 2 0 0 0-.59-1.42L18 5" /></Icon>;
+    const ZapIcon = ({ className }) => <Icon className={className}><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" /></Icon>;
+    const TableIcon = ({ className }) => <Icon className={className}><rect x="3" y="3" width="18" height="18" rx="2" ry="2" /><line x1="3" y1="9" x2="21" y2="9" /><line x1="3" y1="15" x2="21" y2="15" /><line x1="9" y1="9" x2="9" y2="21" /></Icon>;
+    const GaugeIcon = ({ className }) => <Icon className={className}><path d="m12 14 4-4" /><path d="M3.34 19a10 10 0 1 1 17.32 0" /></Icon>;
+    const FileSpreadsheetIcon = ({ className }) => <Icon className={className}><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z" /><polyline points="14 2 14 8 20 8" /><path d="M8 13h2" /><path d="M8 17h2" /><path d="M14 13h2" /><path d="M14 17h2" /></Icon>;
+    const CalendarPlusIcon = ({ className }) => <Icon className={className}><rect x="3" y="4" width="18" height="18" rx="2" ry="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /><line x1="12" y1="14" x2="12" y2="18" /><line x1="10" y1="16" x2="14" y2="16" /></Icon>;
+    const RotateCcwIcon = ({ className }) => <Icon className={className}><polyline points="1 4 1 10 7 10" /><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" /></Icon>;
+    const ArrowRightIcon = ({ className }) => <Icon className={className}><line x1="5" y1="12" x2="19" y2="12" /><polyline points="12 5 19 12 12 19" /></Icon>;
+    const CheckIcon = ({ className }) => <Icon className={className}><polyline points="20 6 9 17 4 12" /></Icon>;
+    const CheckCircle2Icon = ({ className }) => <Icon className={className}><circle cx="12" cy="12" r="10" /><polyline points="9 12 11 14 15 10" /></Icon>;
+    const AlertTriangleIcon = ({ className }) => <Icon className={className}><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" /><line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" /></Icon>;
+    const Edit3Icon = ({ className }) => <Icon className={className}><path d="M12 20h9" /><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" /></Icon>;
+    const Trash2Icon = ({ className }) => <Icon className={className}><polyline points="3 6 5 6 21 6" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></Icon>;
+    const XIcon = ({ className }) => <Icon className={className}><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></Icon>;
+    const SlidersIcon = ({ className }) => <Icon className={className}><line x1="4" y1="21" x2="4" y2="14" /><line x1="4" y1="10" x2="4" y2="3" /><line x1="12" y1="21" x2="12" y2="12" /><line x1="12" y1="8" x2="12" y2="3" /><line x1="20" y1="21" x2="20" y2="16" /><line x1="20" y1="12" x2="20" y2="3" /><line x1="1" y1="14" x2="7" y2="14" /><line x1="9" y1="8" x2="15" y2="8" /><line x1="17" y1="16" x2="23" y2="16" /></Icon>;
+    const DownloadCloudIcon = ({ className }) => <Icon className={className}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></Icon>;
+    const UploadCloudIcon = ({ className }) => <Icon className={className}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="17 8 12 3 7 8" /><line x1="12" y1="3" x2="12" y2="15" /></Icon>;
+    const CloudIcon = ({ className }) => <Icon className={className}><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" /></Icon>;
+
+    // ============================================================================
+    // 2. QUICKDSR DATA & ENGINE (EXACT COPY FROM quickdsr_online_app (2).html)
+    // ============================================================================
+    const INITIAL_DATA = {
+      monthIndex: 11,
+      year: 2026,
+      diesel: {
+        id: 'diesel', name: 'DIESEL', code: 'HSD', lossRate: 0.002, lossLabel: 'Handling Loss (0.20%)',
+        openingStock: 46542,
+        nozzleNames: ['Meter 1', 'Meter 2', 'Meter 3', 'Meter 4', 'Meter 5', 'Meter 6', 'Meter 7', 'Meter 8', 'Meter 9', 'Meter 10'],
+        openingMeters: [3214984, 4368098, 131945, 209676, 182325, 991452, 476173, 713279, 286982, 651048],
+        tankConfigs: [{ id: 't1', name: '70 KL Tank' }, { id: 't2', name: '45 KL Tank' }],
+        entries: []
+      },
+      petrol: {
+        id: 'petrol', name: 'PETROL', code: 'MS', lossRate: 0.0075, lossLabel: 'Evap & Handling Loss (0.75%)',
+        openingStock: 0,
+        nozzleNames: ['Meter 5', 'Meter 6', 'Meter 7', 'Meter 8', 'Meter 9', 'Meter 10'],
+        openingMeters: [0, 0, 0, 0, 0, 0],
+        tankConfigs: [{ id: 't1', name: '20 KL Tank' }],
+        entries: []
+      }
+    };
+
+    const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    const SHORT_MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const getDaysInMonth = (year, monthIndex) => new Date(year, monthIndex + 1, 0).getDate();
+    const formatCalendarDate = (day, monthIndex, year) => `${String(day).padStart(2, '0')} ${SHORT_MONTH_NAMES[monthIndex] ?? 'Jan'} ${year}`;
+    const getMonthLabel = (monthIndex, year) => `${MONTH_NAMES[monthIndex]} ${year}`;
+    const fmtInt = (n) => typeof n === 'number' && !Number.isNaN(n) ? String(Math.round(n)) : '0';
+    const fmtMeter = (n) => typeof n === 'number' && !Number.isNaN(n) ? String(Math.round(n)) : '0';
+    const fmtDec = (n, d = 2) => typeof n === 'number' && !Number.isNaN(n) ? n.toFixed(d) : '0.00';
+    const fmtSigned = (n) => {
+      if (typeof n !== 'number' || Number.isNaN(n) || Math.round(n) === 0) return '0';
+      const r = Math.round(n);
+      return r > 0 ? `+${r}` : String(r);
+    };
+
+    function computeProductLedger(product, maxDays = 31) {
+      const sortedEntries = [...(product.entries || [])].filter((e) => e.day >= 1 && e.day <= maxDays).sort((a, b) => a.day - b.day);
+      let prevBookClosing = Number(product.openingStock) || 0;
+      let prevMeters = [...(product.openingMeters || [])];
+      let totalReceipts = 0, totalMeterSale = 0, totalTesting = 0, totalActualSale = 0;
+
+      const rows = sortedEntries.map((entry) => {
+        const openingStock = prevBookClosing;
+        const receipt = Number(entry.receipt) || 0;
+        const totalAvailable = openingStock + receipt;
+        const nozzleSales = product.nozzleNames.map((_, idx) => {
+          const curr = Number(entry.meters[idx] ?? prevMeters[idx] ?? 0);
+          const prev = Number(prevMeters[idx] ?? 0);
+          return curr > 0 ? curr - prev : 0;
+        });
+        const meterSale = nozzleSales.reduce((acc, v) => acc + v, 0);
+        const testing = Number(entry.testing) || 0;
+        const actualSale = meterSale - testing;
+        const bookClosing = totalAvailable - actualSale;
+        const dipStock = (entry.tanks || []).reduce((acc, t) => acc + (Number(t.stock) || 0), 0);
+        const variation = dipStock > 0 ? dipStock - bookClosing : 0;
+        totalReceipts += receipt; totalMeterSale += meterSale; totalTesting += testing; totalActualSale += actualSale;
+        prevBookClosing = bookClosing;
+        prevMeters = product.nozzleNames.map((_, idx) => Number(entry.meters[idx] ?? prevMeters[idx] ?? 0));
+        return { ...entry, openingStock, receipt, totalAvailable, nozzleSales, meterSale, testing, actualSale, bookClosing, dipStock, variation };
+      });
+
+      const lastRow = rows[rows.length - 1] || null;
+      const totalStock = (Number(product.openingStock) || 0) + totalReceipts;
+      const bookClosingFinal = totalStock - totalActualSale;
+      const latestDipStock = lastRow ? lastRow.dipStock : Number(product.openingStock) || 0;
+      const cumulativeVariation = lastRow ? lastRow.variation : 0;
+      const permissibleLoss = totalActualSale * (Number(product.lossRate) || 0);
+      const actualClosingBalance = bookClosingFinal - permissibleLoss;
+      const isWithinTolerance = cumulativeVariation >= -permissibleLoss;
+
+      return {
+        rows,
+        summary: { openingStock: Number(product.openingStock) || 0, totalReceipts, totalStock, totalMeterSale, totalTesting, totalActualSale, bookClosingFinal, latestDipStock, cumulativeVariation, permissibleLoss, actualClosingBalance, isWithinTolerance, lastMeters: prevMeters }
+      };
+    }
+
+    // ============================================================================
+    // 3. QUICKDSR APP (NO PIN BAR — DIRECT CLOUD SYNC + HUB BUTTON)
+    // ============================================================================
+    function QuickDSRApp({ onGoHub }) {
+      const [data, setData] = useState(() => {
+        try {
+          const saved = localStorage.getItem(DSR_STORAGE_KEY);
+          if (saved) {
+            const parsed = JSON.parse(saved);
+            if (parsed?.diesel && parsed?.petrol && typeof parsed.monthIndex === 'number' && typeof parsed.year === 'number') return parsed;
+          }
+        } catch (e) {}
+        return INITIAL_DATA;
+      });
+      const [activeFuel, setActiveFuel] = useState('diesel');
+      const [view, setView] = useState('entry');
+      const [selectedDay, setSelectedDay] = useState(1);
+      const [toast, setToast] = useState(null);
+      const [rolloverOpen, setRolloverOpen] = useState(false);
+      const [syncStatus, setSyncStatus] = useState('idle');
+      const restoreInputRef = useRef(null);
+      const skipNextPushRef = useRef(false);
+      const hasPulledRef = useRef(false);
+
+      const monthIndex = data.monthIndex ?? 11;
+      const year = data.year ?? 2026;
+      const maxDaysInMonth = useMemo(() => getDaysInMonth(year, monthIndex), [year, monthIndex]);
+      const currentMonthLabel = useMemo(() => getMonthLabel(monthIndex, year), [monthIndex, year]);
+
+      const showToast = (msg) => {
+        setToast(msg);
+        setTimeout(() => setToast((prev) => (prev === msg ? null : prev)), 3000);
+      };
+
+      const pushToCloud = async (payloadData) => {
+        setSyncStatus('syncing');
+        try {
+          const res = await fetch(API_ENDPOINT, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Station-Pin': DSR_CLOUD_KEY },
+            body: JSON.stringify({ data: payloadData })
+          });
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          setSyncStatus('synced');
+        } catch (err) {
+          setSyncStatus('offline');
+        }
+      };
+
+      const pullFromCloud = async (fallbackLocal, silent = false) => {
+        setSyncStatus('syncing');
+        try {
+          const res = await fetch(API_ENDPOINT, { method: 'GET', headers: { 'X-Station-Pin': DSR_CLOUD_KEY } });
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const json = await res.json();
+          if (json.exists && json.record?.data) {
+            const rd = json.record.data;
+            skipNextPushRef.current = true;
+            setData(rd);
+            const dEntries = rd.diesel?.entries || [];
+            setSelectedDay(dEntries.length > 0 ? Math.min(Math.max(...dEntries.map((x) => x.day)) + 1, getDaysInMonth(rd.year ?? 2026, rd.monthIndex ?? 11)) : 1);
+            setSyncStatus('synced');
+            if (!silent) showToast('Synced latest register from Cloud!');
+          } else {
+            await pushToCloud(fallbackLocal);
+            setSyncStatus('synced');
+          }
+        } catch (err) {
+          setSyncStatus('offline');
+        } finally {
+          hasPulledRef.current = true;
+        }
+      };
+
+      useEffect(() => { pullFromCloud(data, true); }, []);
+
+      useEffect(() => {
+        try { localStorage.setItem(DSR_STORAGE_KEY, JSON.stringify(data)); } catch (e) {}
+        if (!hasPulledRef.current) return;
+        if (skipNextPushRef.current) { skipNextPushRef.current = false; return; }
+        const t = setTimeout(() => pushToCloud(data), 400);
+        return () => clearTimeout(t);
+      }, [data]);
+
+      const product = data[activeFuel];
+      const ledger = useMemo(() => computeProductLedger(product, maxDaysInMonth), [product, maxDaysInMonth]);
+      const nextAvailableDay = useMemo(() => {
+        const valid = (product.entries || []).filter((e) => e.day >= 1 && e.day <= maxDaysInMonth);
+        return valid.length === 0 ? 1 : Math.min(Math.max(...valid.map((e) => e.day)) + 1, maxDaysInMonth);
+      }, [product.entries, maxDaysInMonth]);
+
+      const handleMonthYearChange = (newMonthIdx, newYr) => {
+        const newMax = getDaysInMonth(newYr, newMonthIdx);
+        setData((prev) => ({ ...prev, monthIndex: newMonthIdx, year: newYr }));
+        const valid = product.entries.filter((e) => e.day >= 1 && e.day <= newMax);
+        setSelectedDay(valid.length === 0 ? 1 : Math.min(Math.max(...valid.map((e) => e.day)) + 1, newMax));
+      };
+
+      const handleFuelSwitch = (fuelKey) => {
+        setActiveFuel(fuelKey);
+        const valid = data[fuelKey].entries.filter((e) => e.day >= 1 && e.day <= maxDaysInMonth);
+        setSelectedDay(valid.length === 0 ? 1 : Math.min(Math.max(...valid.map((e) => e.day)) + 1, maxDaysInMonth));
+      };
+
+      const handleSaveEntry = (entryPayload) => {
+        setData((prev) => {
+          const prod = prev[activeFuel];
+          const idx = prod.entries.findIndex((e) => e.day === entryPayload.day);
+          const nextEntries = idx >= 0 ? prod.entries.map((e, i) => (i === idx ? entryPayload : e)) : [...prod.entries, entryPayload].sort((a, b) => a.day - b.day);
+          return { ...prev, [activeFuel]: { ...prod, entries: nextEntries } };
+        });
+        const savedDateStr = formatCalendarDate(entryPayload.day, monthIndex, year);
+        if (entryPayload.day < maxDaysInMonth) {
+          setSelectedDay(entryPayload.day + 1);
+          showToast(`Saved ${product.name} (${savedDateStr}) → Ready for ${formatCalendarDate(entryPayload.day + 1, monthIndex, year)}`);
+        } else {
+          showToast(`Saved ${product.name} (${savedDateStr}) — Final day!`);
+        }
+      };
+
+      const handleDeleteDay = (day) => {
+        setData((prev) => ({ ...prev, [activeFuel]: { ...prev[activeFuel], entries: prev[activeFuel].entries.filter((e) => e.day !== day) } }));
+        showToast(`Deleted ${formatCalendarDate(day, monthIndex, year)}`);
+      };
+
+      const handleBackupJSON = () => {
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `QuickDSR_Backup_${currentMonthLabel.replace(/\s+/g, '_')}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('Downloaded QuickDSR backup (.json)');
+      };
+
+      const handleRestoreJSON = (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (evt) => {
+          try {
+            const parsed = JSON.parse(evt.target.result);
+            if (Array.isArray(parsed?.rows) && Array.isArray(parsed?.assignments)) {
+              showToast('This is a Paytm backup file. Restore it inside Paytm Reconciler.');
+              return;
+            }
+            if (parsed?.diesel && parsed?.petrol && typeof parsed.monthIndex === 'number') {
+              setData(parsed);
+              const dEntries = parsed.diesel.entries || [];
+              setSelectedDay(dEntries.length > 0 ? Math.min(Math.max(...dEntries.map((x) => x.day)) + 1, 31) : 1);
+              pushToCloud(parsed);
+              showToast(`Restored QuickDSR (${dEntries.length} Diesel, ${(parsed.petrol.entries || []).length} Petrol days)!`);
+            } else {
+              showToast('Invalid QuickDSR backup file');
+            }
+          } catch (err) {
+            showToast('Could not read backup file');
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      };
+
+      const handleExportCSV = () => {
+        const { rows, summary } = ledger;
+        const tankHeaders = product.tankConfigs.flatMap((t) => [`${t.name} Dip (cm)`, `${t.name} Stock (L)`]);
+        const nozzleHeaders = product.nozzleNames.flatMap((n) => [`${n} Closing`, `${n} Sale (L)`]);
+        const headers = ['Date', 'Day', 'Opening Stock (L)', 'Receipt (L)', 'Total Available (L)', 'Actual Sale (L)', 'Book Closing (L)', 'Dip Stock (L)', 'Variation (L)', 'Gross Meter Sale (L)', 'Testing (L)', 'Net Sale (L)', ...tankHeaders, ...nozzleHeaders];
+        const csv = [headers.join(',')];
+        rows.forEach((r) => {
+          csv.push([formatCalendarDate(r.day, monthIndex, year), r.day, r.openingStock, r.receipt, r.totalAvailable, r.actualSale, r.bookClosing, r.dipStock, r.variation, r.meterSale, r.testing, r.actualSale, ...product.tankConfigs.flatMap((_, i) => [r.tanks[i]?.dip ?? 0, r.tanks[i]?.stock ?? 0]), ...product.nozzleNames.flatMap((_, i) => [fmtMeter(r.meters[i] ?? 0), r.nozzleSales[i] ?? 0])].join(','));
+        });
+        const blob = new Blob([csv.join('\n')], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `QuickDSR_${product.name}_${currentMonthLabel.replace(/\s+/g, '_')}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast(`Exported ${product.name} CSV`);
+      };
+
+      const handleRollover = ({ basis, targetMonthIndex, targetYear }) => {
+        setData((prev) => {
+          const currentMax = getDaysInMonth(prev.year, prev.monthIndex);
+          const rp = (p) => {
+            const comp = computeProductLedger(p, currentMax);
+            const nextOpening = basis === 'dip' ? comp.summary.latestDipStock : basis === 'actual' ? Math.round(comp.summary.actualClosingBalance) : comp.summary.bookClosingFinal;
+            return { ...p, openingStock: nextOpening, openingMeters: comp.summary.lastMeters, entries: [] };
+          };
+          return { monthIndex: targetMonthIndex, year: targetYear, diesel: rp(prev.diesel), petrol: rp(prev.petrol) };
+        });
+        setSelectedDay(1);
+        setRolloverOpen(false);
+        showToast(`Started ${getMonthLabel(targetMonthIndex, targetYear)}`);
+      };
+
+      const handleUpdateOpeningSetup = (newOpeningStock, newOpeningMeters) => {
+        setData((prev) => ({ ...prev, [activeFuel]: { ...prev[activeFuel], openingStock: Number(newOpeningStock) || 0, openingMeters: newOpeningMeters.map((m) => Number(m) || 0) } }));
+        showToast(`Updated ${product.name} Opening Values`);
+      };
+
+      const isDiesel = activeFuel === 'diesel';
+      const validCount = (product.entries || []).filter((e) => e.day >= 1 && e.day <= maxDaysInMonth).length;
+
+      return (
+        <div className="min-h-screen bg-slate-100 text-slate-900 font-sans antialiased">
+          <header className="bg-white border-b border-slate-200 sticky top-0 z-30">
+            <div className="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button type="button" onClick={onGoHub} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold cursor-pointer">
+                  <HomeIcon className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>Hub</span>
+                </button>
+                <span className="font-extrabold text-base tracking-tight text-slate-900">QuickDSR</span>
+                <div className="inline-flex items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200">
+                  <select value={monthIndex} onChange={(e) => handleMonthYearChange(Number(e.target.value), year)} className="bg-transparent text-xs font-bold text-slate-800 px-1.5 py-0.5 rounded focus:outline-none cursor-pointer">
+                    {MONTH_NAMES.map((m, idx) => <option key={m} value={idx}>{m}</option>)}
+                  </select>
+                  <select value={year} onChange={(e) => handleMonthYearChange(monthIndex, Number(e.target.value))} className="bg-transparent text-xs font-mono font-bold text-slate-800 px-1 py-0.5 rounded focus:outline-none cursor-pointer">
+                    {[2024, 2025, 2026, 2027, 2028].map((yr) => <option key={yr} value={yr}>{yr}</option>)}
+                  </select>
+                </div>
+                <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200">{maxDaysInMonth} Days</span>
+                <button type="button" onClick={() => pullFromCloud(data, false)} className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border cursor-pointer ${syncStatus === 'synced' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-600 border-slate-200'}`}>
+                  <CloudIcon className="w-3.5 h-3.5" />
+                  <span>{syncStatus === 'synced' ? 'Synced' : syncStatus === 'syncing' ? 'Syncing…' : 'Local'}</span>
+                </button>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
+                  <button onClick={() => setView('entry')} className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${view === 'entry' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'}`}>
+                    <ZapIcon className="w-3.5 h-3.5 text-emerald-600" /><span>Quick Entry</span>
+                  </button>
+                  <button onClick={() => setView('register')} className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${view === 'register' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'}`}>
+                    <TableIcon className="w-3.5 h-3.5 text-blue-600" /><span>Register</span>
+                    <span className="text-[11px] font-mono px-1.5 rounded bg-slate-200/80 text-slate-700">{validCount}/{maxDaysInMonth}</span>
+                  </button>
+                  <button onClick={() => setView('meters')} className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${view === 'meters' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'}`}>
+                    <GaugeIcon className="w-3.5 h-3.5 text-amber-600" /><span>Meters</span>
+                  </button>
+                </div>
+                <div className="flex items-center gap-1">
+                  <button type="button" onClick={handleBackupJSON} title="Download Backup (.json)" className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 cursor-pointer"><DownloadCloudIcon className="w-4 h-4" /></button>
+                  <button type="button" onClick={() => restoreInputRef.current?.click()} title="Restore Backup (.json)" className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 cursor-pointer"><UploadCloudIcon className="w-4 h-4" /></button>
+                  <input ref={restoreInputRef} type="file" accept=".json,application/json" onChange={handleRestoreJSON} className="hidden" />
+                </div>
+              </div>
+            </div>
+          </header>
+
+          <div className="bg-slate-50 border-b border-slate-200">
+            <div className="max-w-6xl mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <button onClick={() => handleFuelSwitch('diesel')} className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-extrabold border cursor-pointer ${isDiesel ? 'bg-emerald-600 text-white border-emerald-700' : 'bg-white text-slate-700 border-slate-300'}`}>
+                  <span>DIESEL</span><span className={`text-[11px] font-mono px-1.5 py-0.5 rounded ${isDiesel ? 'bg-emerald-700 text-emerald-100' : 'bg-slate-100 text-slate-500'}`}>10 Nozzles</span>
+                </button>
+                <button onClick={() => handleFuelSwitch('petrol')} className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-extrabold border cursor-pointer ${!isDiesel ? 'bg-blue-600 text-white border-blue-700' : 'bg-white text-slate-700 border-slate-300'}`}>
+                  <span>PETROL</span><span className={`text-[11px] font-mono px-1.5 py-0.5 rounded ${!isDiesel ? 'bg-blue-700 text-blue-100' : 'bg-slate-100 text-slate-500'}`}>6 Nozzles</span>
+                </button>
+              </div>
+              {view === 'entry' ? (
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-bold text-slate-600">Date:</span>
+                  <select value={selectedDay} onChange={(e) => setSelectedDay(Number(e.target.value))} className="px-3 py-1.5 rounded-xl border border-slate-300 bg-white font-mono text-xs font-bold text-slate-900 cursor-pointer">
+                    {Array.from({ length: maxDaysInMonth }, (_, i) => i + 1).map((d) => {
+                      const isSaved = product.entries.some((e) => e.day === d);
+                      return <option key={d} value={d}>{formatCalendarDate(d, monthIndex, year)} {isSaved ? '(Saved)' : d === nextAvailableDay ? '(Next)' : ''}</option>;
+                    })}
+                  </select>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2">
+                  <button onClick={handleExportCSV} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer"><FileSpreadsheetIcon className="w-3.5 h-3.5" /><span>Export CSV</span></button>
+                  <button onClick={() => setRolloverOpen(true)} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 cursor-pointer"><CalendarPlusIcon className="w-3.5 h-3.5 text-amber-600" /><span>Start Next Month</span></button>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {view === 'entry' && <QuickEntrySheet product={product} ledger={ledger} selectedDay={selectedDay} monthIndex={monthIndex} year={year} maxDaysInMonth={maxDaysInMonth} onSave={handleSaveEntry} onUpdateOpening={handleUpdateOpeningSetup} />}
+          {view === 'register' && <RegisterView product={product} ledger={ledger} monthIndex={monthIndex} year={year} maxDaysInMonth={maxDaysInMonth} onEditDay={(d) => { setSelectedDay(d); setView('entry'); }} onDeleteDay={handleDeleteDay} onQuickAdd={() => { setSelectedDay(nextAvailableDay); setView('entry'); }} />}
+          {view === 'meters' && <MeterSheetView product={product} ledger={ledger} monthIndex={monthIndex} year={year} maxDaysInMonth={maxDaysInMonth} onEditDay={(d) => { setSelectedDay(d); setView('entry'); }} onQuickAdd={() => { setSelectedDay(nextAvailableDay); setView('entry'); }} />}
+          {rolloverOpen && <RolloverModal data={data} onClose={() => setRolloverOpen(false)} onConfirm={handleRollover} />}
+          {toast && <div className="fixed bottom-24 sm:bottom-20 right-4 z-50 flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-semibold shadow-lg border border-slate-700"><CheckCircle2Icon className="w-4 h-4 text-emerald-400 shrink-0" /><span>{toast}</span></div>}
+        </div>
+      );
+    }
+
+    function QuickEntrySheet({ product, ledger, selectedDay, monthIndex, year, maxDaysInMonth, onSave, onUpdateOpening }) {
+      const dayContext = useMemo(() => {
+        const priorRows = ledger.rows.filter((r) => r.day < selectedDay);
+        const prevRow = priorRows[priorRows.length - 1] || null;
+        return {
+          prevMeters: prevRow ? prevRow.meters : product.openingMeters,
+          prevBookClosing: prevRow ? prevRow.bookClosing : Number(product.openingStock) || 0,
+          priorCumulativeSale: priorRows.reduce((s, r) => s + (Number(r.actualSale) || 0), 0),
+          existing: product.entries.find((e) => e.day === selectedDay) || null
+        };
+      }, [selectedDay, ledger.rows, product]);
+
+      const [openingPanelOpen, setOpeningPanelOpen] = useState(false);
+      const [draftOpeningStock, setDraftOpeningStock] = useState(String(product.openingStock || ''));
+      const [draftOpeningMeters, setDraftOpeningMeters] = useState(product.openingMeters.map((m) => (m ? String(m) : '')));
+      const [receipt, setReceipt] = useState(0);
+      const [testing, setTesting] = useState(0);
+      const [meters, setMeters] = useState([]);
+      const [tanks, setTanks] = useState([]);
+      const [attemptedSubmit, setAttemptedSubmit] = useState(false);
+      const meterInputRefs = useRef([]);
+      const tankDipRefs = useRef([]);
+      const tankStockRefs = useRef([]);
+
+      useEffect(() => {
+        setAttemptedSubmit(false);
+        setDraftOpeningStock(product.openingStock ? String(product.openingStock) : '');
+        setDraftOpeningMeters(product.openingMeters.map((m) => (m ? String(m) : '')));
+        if (dayContext.existing) {
+          setReceipt(dayContext.existing.receipt);
+          setTesting(dayContext.existing.testing);
+          setMeters(dayContext.existing.meters.map((m) => String(m)));
+          setTanks(product.tankConfigs.map((_, i) => ({ dip: String(dayContext.existing.tanks[i]?.dip ?? ''), stock: String(dayContext.existing.tanks[i]?.stock ?? '') })));
+        } else {
+          setReceipt(0); setTesting(0);
+          setMeters(dayContext.prevMeters.map((m) => String(m)));
+          setTanks(product.tankConfigs.map(() => ({ dip: '', stock: '' })));
+        }
+      }, [selectedDay, dayContext, product]);
+
+      const tankValidation = useMemo(() => {
+        const perTank = product.tankConfigs.map((_, idx) => ({
+          dipValid: String(tanks[idx]?.dip ?? '').trim() !== '' && Number(tanks[idx]?.dip) >= 0,
+          stockValid: String(tanks[idx]?.stock ?? '').trim() !== '' && Number(tanks[idx]?.stock) >= 0
+        }));
+        return { perTank, allValid: perTank.every((t) => t.dipValid && t.stockValid) };
+      }, [tanks, product.tankConfigs]);
+
+      const live = useMemo(() => {
+        let meterSale = 0;
+        const nozzleDiffs = product.nozzleNames.map((_, idx) => {
+          const prev = Number(dayContext.prevMeters[idx]) || 0;
+          const curr = meters[idx] === '' || meters[idx] === undefined ? prev : Number(meters[idx]);
+          const diff = curr - prev;
+          meterSale += diff;
+          return diff;
+        });
+        const actualSale = meterSale - (Number(testing) || 0);
+        const bookClosing = dayContext.prevBookClosing + (Number(receipt) || 0) - actualSale;
+        const dipStock = tanks.reduce((s, t) => s + (Number(t.stock) || 0), 0);
+        const variation = dipStock > 0 ? dipStock - bookClosing : 0;
+        const allowableLossLimit = Math.max(0, (dayContext.priorCumulativeSale + actualSale) * (Number(product.lossRate) || 0));
+        return { nozzleDiffs, meterSale, actualSale, bookClosing, dipStock, variation, allowableLossLimit, isWithinLimit: dipStock === 0 || variation >= -allowableLossLimit };
+      }, [meters, receipt, testing, tanks, dayContext, product]);
+
+      const submitForm = () => {
+        setAttemptedSubmit(true);
+        if (!tankValidation.allValid) return;
+        onSave({
+          day: selectedDay, receipt: Number(receipt) || 0, testing: Number(testing) || 0,
+          meters: product.nozzleNames.map((_, idx) => (meters[idx] === '' || meters[idx] === undefined ? Number(dayContext.prevMeters[idx]) || 0 : Number(meters[idx]) || 0)),
+          tanks: tanks.map((t) => ({ dip: Number(t.dip), stock: Number(t.stock) }))
+        });
+      };
+
+      const formattedCurrentDate = formatCalendarDate(selectedDay, monthIndex, year);
+      return (
+        <div className="pb-28">
+          <main className="max-w-5xl mx-auto px-4 py-5 space-y-5">
+            <div className="bg-white px-4 py-3 rounded-2xl border border-slate-200 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <span className="px-2.5 py-1 rounded-lg bg-slate-900 text-white font-mono text-xs font-extrabold">{formattedCurrentDate}</span>
+                  <span className="text-sm font-bold text-slate-700">{product.name} Entry (Day {selectedDay}/{maxDaysInMonth})</span>
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className="text-xs font-mono text-slate-500">Opening Stock: <strong className="text-slate-900">{fmtInt(dayContext.prevBookClosing)} L</strong></span>
+                  <button type="button" onClick={() => setOpeningPanelOpen((v) => !v)} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-50 text-amber-800 border border-amber-300 cursor-pointer"><SlidersIcon className="w-3.5 h-3.5" /><span>Opening Setup</span></button>
+                </div>
+              </div>
+              {openingPanelOpen && (
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 space-y-2">
+                  <div className="flex justify-between items-center"><span className="text-xs font-extrabold text-amber-950">Opening Stock &amp; Opening Meters</span><button type="button" onClick={() => { onUpdateOpening(draftOpeningStock, draftOpeningMeters); setOpeningPanelOpen(false); }} className="px-3 py-1 rounded-lg bg-slate-900 text-white text-xs font-bold cursor-pointer">Apply</button></div>
+                  <div className="grid sm:grid-cols-4 gap-2">
+                    <input type="number" placeholder="Opening Stock" value={draftOpeningStock} onChange={(e) => setDraftOpeningStock(e.target.value)} className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-mono text-xs font-bold" />
+                    <div className="sm:col-span-3 grid grid-cols-5 gap-1.5">{product.nozzleNames.map((n, i) => <input key={n} type="number" placeholder={n} value={draftOpeningMeters[i] ?? ''} onChange={(e) => { const nx = [...draftOpeningMeters]; nx[i] = e.target.value; setDraftOpeningMeters(nx); }} className="px-2 py-1 rounded-lg border border-slate-300 bg-white font-mono text-xs" />)}</div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <section className="bg-white rounded-2xl border border-slate-200 p-4 grid sm:grid-cols-2 gap-4">
+              <div><label className="text-xs font-bold text-slate-600 block mb-1">Tanker Receipt (L)</label><input type="number" value={receipt} onChange={(e) => setReceipt(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-base font-extrabold" /></div>
+              <div><label className="text-xs font-bold text-slate-600 block mb-1">Testing (L)</label><input type="number" value={testing} onChange={(e) => setTesting(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-base font-extrabold" /></div>
+            </section>
+
+            <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-2">
+              <div className="flex justify-between items-center"><h2 className="text-sm font-extrabold">Closing Meter Readings</h2><button type="button" onClick={() => setMeters(dayContext.prevMeters.map((m) => String(m)))} className="px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-100 border border-slate-200 cursor-pointer">Reset to Prev</button></div>
+              <div className="divide-y divide-slate-100">
+                {product.nozzleNames.map((nName, idx) => (
+                  <div key={nName} className="grid grid-cols-12 gap-2 items-center py-2">
+                    <div className="col-span-3 text-xs font-bold text-slate-800">{nName}</div>
+                    <div className="col-span-3 text-right font-mono text-xs text-slate-500">{fmtMeter(dayContext.prevMeters[idx] || 0)}</div>
+                    <div className="col-span-4"><input ref={(el) => (meterInputRefs.current[idx] = el)} type="number" step="any" value={meters[idx] ?? ''} onChange={(e) => { const u = [...meters]; u[idx] = e.target.value; setMeters(u); }} className="w-full text-right px-3 py-1.5 rounded-xl border border-slate-300 font-mono text-sm font-extrabold" /></div>
+                    <div className="col-span-2 text-right font-mono text-xs font-bold text-emerald-700">{live.nozzleDiffs[idx] > 0 ? `+${fmtInt(live.nozzleDiffs[idx])}` : '0'}</div>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            <section className={`bg-white rounded-2xl border p-4 space-y-3 ${attemptedSubmit && !tankValidation.allValid ? 'border-rose-400' : 'border-slate-200'}`}>
+              <h2 className="text-sm font-extrabold">Tank Dip &amp; Stock <span className="text-xs text-rose-600 font-bold">* Required</span></h2>
+              <div className="grid sm:grid-cols-2 gap-4">
+                {product.tankConfigs.map((tk, idx) => (
+                  <div key={tk.id} className="p-3 rounded-xl bg-slate-50 border border-slate-200 grid grid-cols-2 gap-2">
+                    <div className="col-span-2 text-xs font-extrabold text-slate-700">{tk.name}</div>
+                    <input ref={(el) => (tankDipRefs.current[idx] = el)} type="number" step="any" placeholder="Dip (cm) *" value={tanks[idx]?.dip ?? ''} onChange={(e) => { const u = [...tanks]; u[idx] = { ...u[idx], dip: e.target.value }; setTanks(u); }} className="px-3 py-2 rounded-xl border border-slate-300 bg-white font-mono text-xs font-bold" />
+                    <input ref={(el) => (tankStockRefs.current[idx] = el)} type="number" step="any" placeholder="Stock (L) *" value={tanks[idx]?.stock ?? ''} onChange={(e) => { const u = [...tanks]; u[idx] = { ...u[idx], stock: e.target.value }; setTanks(u); }} className="px-3 py-2 rounded-xl border border-slate-300 bg-white font-mono text-xs font-extrabold" />
+                  </div>
+                ))}
+              </div>
+            </section>
+          </main>
+
+          <div className="fixed bottom-0 inset-x-0 z-30 bg-white/95 border-t border-slate-200 px-4 py-3">
+            <div className="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-3 font-mono">
+              <div className="flex flex-wrap items-center gap-3 sm:gap-5 tabular-nums">
+                <div>
+                  <div className="text-[10px] font-sans font-bold uppercase text-slate-400">Meter Sale</div>
+                  <div className="text-sm sm:text-base font-extrabold text-slate-800">{fmtInt(live.meterSale)} L</div>
+                </div>
+                <div>
+                  <div className="text-[10px] font-sans font-bold uppercase text-slate-400">Net Sale</div>
+                  <div className="text-sm sm:text-base font-extrabold text-emerald-700">{fmtInt(live.actualSale)} L</div>
+                </div>
+                <div>
+                  <div className="text-[10px] font-sans font-bold uppercase text-slate-400">Book Closing</div>
+                  <div className="text-sm sm:text-base font-extrabold text-slate-900">{fmtInt(live.bookClosing)} L</div>
+                </div>
+                <div className="hidden sm:block">
+                  <div className="text-[10px] font-sans font-bold uppercase text-slate-400">Dip Stock</div>
+                  <div className="text-sm sm:text-base font-extrabold text-blue-700">{fmtInt(live.dipStock)} L</div>
+                </div>
+                <div className="hidden md:block">
+                  <div className="text-[10px] font-sans font-bold uppercase text-slate-400">Variation</div>
+                  <div className={`text-sm sm:text-base font-extrabold ${live.variation >= 0 ? 'text-emerald-600' : live.isWithinLimit ? 'text-amber-600' : 'text-rose-600'}`}>{fmtSigned(live.variation)} L</div>
+                </div>
+                <div className="pl-3 border-l border-slate-200">
+                  <div className="text-[10px] font-sans font-bold uppercase text-slate-400">
+                    Limit ({product.id === 'diesel' ? '0.2%' : '0.75%'} MTD)
+                  </div>
+                  <div className={`text-sm sm:text-base font-extrabold ${live.isWithinLimit ? 'text-slate-700' : 'text-rose-600'}`}>
+                    -{fmtDec(live.allowableLossLimit, 1)} L
+                  </div>
+                </div>
+              </div>
+              <button type="button" onClick={submitForm} className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-sans text-sm font-extrabold cursor-pointer">
+                <span>{dayContext.existing ? `Update ${formattedCurrentDate}` : `Save ${formattedCurrentDate}`}</span><ArrowRightIcon className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    function RegisterView({ product, ledger, monthIndex, year, maxDaysInMonth, onEditDay, onDeleteDay, onQuickAdd }) {
+      const { rows, summary } = ledger;
+      const isDiesel = product.id === 'diesel';
+      return (
+        <main className="w-full max-w-full px-3 py-4 space-y-4">
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+            <div className="bg-white p-3 rounded-xl border border-slate-200">
+              <div className="text-[10px] font-bold uppercase text-slate-400">Opening Stock</div>
+              <div className="text-lg font-mono font-extrabold text-slate-900">{fmtInt(summary.openingStock)} L</div>
+            </div>
+            <div className="bg-white p-3 rounded-xl border border-slate-200">
+              <div className="text-[10px] font-bold uppercase text-slate-400">Total Receipts</div>
+              <div className="text-lg font-mono font-extrabold text-blue-700">+{fmtInt(summary.totalReceipts)} L</div>
+            </div>
+            <div className="bg-white p-3 rounded-xl border border-slate-200">
+              <div className="text-[10px] font-bold uppercase text-slate-400">Total Actual Sales</div>
+              <div className="text-lg font-mono font-extrabold text-emerald-700">{fmtInt(summary.totalActualSale)} L</div>
+            </div>
+            <div className="bg-white p-3 rounded-xl border border-slate-200">
+              <div className="text-[10px] font-bold uppercase text-slate-400">Closing Stock</div>
+              <div className="text-lg font-mono font-extrabold text-slate-900">{fmtInt(summary.bookClosingFinal)} L</div>
+            </div>
+            <div className={`p-3 rounded-xl border ${summary.isWithinTolerance ? 'bg-emerald-50 border-emerald-200' : 'bg-rose-50 border-rose-200'}`}>
+              <div className="text-[10px] font-bold uppercase text-slate-500">Dip Variation</div>
+              <div className={`text-lg font-mono font-extrabold ${summary.isWithinTolerance ? 'text-emerald-700' : 'text-rose-700'}`}>{fmtSigned(summary.cumulativeVariation)} L</div>
+              <div className="text-[10px] font-semibold text-slate-500 mt-0.5">
+                Limit ({product.id === 'diesel' ? '0.2%' : '0.75%'}): -{fmtDec(summary.permissibleLoss, 1)} L
+              </div>
+            </div>
+          </div>
+          <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead><tr className="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase text-slate-600"><th className="py-2 px-2">Date</th><th className="py-2 px-2 text-right">Opening</th><th className="py-2 px-2 text-right">Receipt</th><th className="py-2 px-2 text-right">Total</th><th className="py-2 px-2 text-right">Sale</th><th className="py-2 px-2 text-right">Book Close</th><th className="py-2 px-2 text-right">Dip Stock</th><th className="py-2 px-2 text-right">Variation</th><th className="py-2 px-2 text-right">Testing</th>{isDiesel ? <><th className="py-2 px-2 text-right">70KL</th><th className="py-2 px-2 text-right">45KL</th></> : <th className="py-2 px-2 text-right">20KL</th>}<th className="py-2 px-2 text-right">Act.</th></tr></thead>
+              <tbody className="divide-y divide-slate-100 font-mono">
+                {rows.length === 0 ? <tr><td colSpan={12} className="py-8 text-center font-sans text-slate-400">No entries recorded yet. Click ↑ Restore to load your QuickDSR backup JSON.</td></tr> : rows.map((r) => (
+                  <tr key={r.day} className="hover:bg-slate-50">
+                    <td className="py-1.5 px-2 font-sans font-bold">{formatCalendarDate(r.day, monthIndex, year)}</td>
+                    <td className="py-1.5 px-2 text-right">{fmtInt(r.openingStock)}</td>
+                    <td className="py-1.5 px-2 text-right text-blue-700">{r.receipt > 0 ? `+${fmtInt(r.receipt)}` : '0'}</td>
+                    <td className="py-1.5 px-2 text-right">{fmtInt(r.totalAvailable)}</td>
+                    <td className="py-1.5 px-2 text-right font-bold text-emerald-700">{fmtInt(r.actualSale)}</td>
+                    <td className="py-1.5 px-2 text-right font-bold">{fmtInt(r.bookClosing)}</td>
+                    <td className="py-1.5 px-2 text-right text-blue-700">{fmtInt(r.dipStock)}</td>
+                    <td className={`py-1.5 px-2 text-right font-bold ${r.variation >= 0 ? 'text-emerald-600' : 'text-amber-600'}`}>{fmtSigned(r.variation)}</td>
+                    <td className="py-1.5 px-2 text-right">{fmtInt(r.testing)}</td>
+                    {isDiesel ? <><td className="py-1.5 px-2 text-right">{fmtInt(r.tanks[0]?.stock ?? 0)}</td><td className="py-1.5 px-2 text-right">{fmtInt(r.tanks[1]?.stock ?? 0)}</td></> : <td className="py-1.5 px-2 text-right">{fmtInt(r.tanks[0]?.stock ?? 0)}</td>}
+                    <td className="py-1.5 px-2 text-right whitespace-nowrap"><button onClick={() => onEditDay(r.day)} className="p-1 text-slate-600 hover:text-slate-900 cursor-pointer"><Edit3Icon className="w-3 h-3" /></button><button onClick={() => onDeleteDay(r.day)} className="p-1 text-rose-500 cursor-pointer"><Trash2Icon className="w-3 h-3" /></button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </main>
+      );
+    }
+
+    function MeterSheetView({ product, ledger, monthIndex, year, onEditDay }) {
+      const { rows } = ledger;
+      return (
+        <main className="w-full max-w-full px-3 py-4">
+          <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead><tr className="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase text-slate-600"><th className="py-2 px-2">Date</th>{product.nozzleNames.map((n) => <React.Fragment key={n}><th className="py-2 px-1 text-right">{n}</th><th className="py-2 px-1 text-right">Sale</th></React.Fragment>)}<th className="py-2 px-2 text-right">Total</th><th className="py-2 px-2 text-right">Edit</th></tr></thead>
+              <tbody className="divide-y divide-slate-100 font-mono">
+                {rows.map((r) => (
+                  <tr key={r.day} className="hover:bg-slate-50">
+                    <td className="py-1.5 px-2 font-sans font-bold whitespace-nowrap">{formatCalendarDate(r.day, monthIndex, year)}</td>
+                    {product.nozzleNames.map((n, i) => <React.Fragment key={n}><td className="py-1.5 px-1 text-right">{fmtMeter(r.meters[i] ?? 0)}</td><td className="py-1.5 px-1 text-right text-emerald-700 font-bold">{fmtInt(r.nozzleSales[i] ?? 0)}</td></React.Fragment>)}
+                    <td className="py-1.5 px-2 text-right font-extrabold text-emerald-800">{fmtInt(r.meterSale)}</td>
+                    <td className="py-1.5 px-2 text-right"><button onClick={() => onEditDay(r.day)} className="p-1 cursor-pointer"><Edit3Icon className="w-3 h-3" /></button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </main>
+      );
+    }
+
+    function RolloverModal({ data, onClose, onConfirm }) {
+      const [targetMonthIndex, setTargetMonthIndex] = useState(((data.monthIndex ?? 11) + 1) % 12);
+      const [targetYear, setTargetYear] = useState((data.monthIndex ?? 11) === 11 ? (data.year ?? 2026) + 1 : (data.year ?? 2026));
+      const [basis, setBasis] = useState('dip');
+      return (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-5 space-y-4">
+            <h3 className="text-base font-extrabold">Start Next Month</h3>
+            <div className="grid grid-cols-2 gap-2">
+              <select value={targetMonthIndex} onChange={(e) => setTargetMonthIndex(Number(e.target.value))} className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold">{MONTH_NAMES.map((m, i) => <option key={m} value={i}>{m}</option>)}</select>
+              <select value={targetYear} onChange={(e) => setTargetYear(Number(e.target.value))} className="px-3 py-2 rounded-xl border border-slate-300 font-mono text-xs font-bold">{[2024,2025,2026,2027,2028].map((y) => <option key={y} value={y}>{y}</option>)}</select>
+            </div>
+            <div className="space-y-2">{['dip','book','actual'].map((b) => <button key={b} onClick={() => setBasis(b)} className={`w-full text-left p-2.5 rounded-xl border text-xs font-bold cursor-pointer ${basis === b ? 'border-emerald-600 bg-emerald-50' : 'border-slate-200'}`}>{b === 'dip' ? 'Physical Dip Stock' : b === 'book' ? 'Book Closing Stock' : 'Actual Closing Balance'}</button>)}</div>
+            <div className="flex justify-end gap-2"><button onClick={onClose} className="px-4 py-2 text-xs font-bold cursor-pointer">Cancel</button><button onClick={() => onConfirm({ basis, targetMonthIndex, targetYear })} className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold cursor-pointer">Start Month</button></div>
+          </div>
+        </div>
+      );
+    }
+
+    // ============================================================================
+    // 4. PAYTM RECONCILER APP (CLEAN LIGHT HEADER + ARROW ICONS + HUB BUTTON)
+    // ============================================================================
     const DISPENSER_MAP = [
       { id: 'DISP1', label: 'Dispenser 1', match: ['dispencer 1', 'dispenser 1', '27276193'] },
       { id: 'DISP2', label: 'Dispenser 2', match: ['dispencer 2', 'dispenser 2', '27560562', 'bay3', 'bay 3', 'bay4', 'bay 4'] },
@@ -47,37 +724,15 @@
       { id: 'DISP7', label: 'Dispenser 7', match: ['dispencer 7', 'dispenser 7', '27290843'] },
       { id: 'DISP8', label: 'Dispenser 8', match: ['dispencer 8', 'dispenser 8', '27276334'] }
     ];
-
-    const STORAGE_KEY = 'paytm_reconciler_clean_v1';
-    const CLOUD_ENDPOINT = '/.netlify/functions/dsr';
-    const CLOUD_PIN = 'paytm-reconciler-station';
-
-    const cleanStr = (v) =>
-      String(v ?? '')
-        .trim()
-        .replace(/^['"]+|['"]+$/g, '')
-        .trim();
-
+    const cleanStr = (v) => String(v ?? '').trim().replace(/^['"]+|['"]+$/g, '').trim();
     const getDispenserId = (posId) => {
       const p = cleanStr(posId).toLowerCase();
       if (!p) return 'UNASSIGNED';
-      for (const d of DISPENSER_MAP) {
-        if (d.match.some((m) => p === m || p.includes(m))) {
-          return d.id;
-        }
-      }
+      for (const d of DISPENSER_MAP) if (d.match.some((m) => p === m || p.includes(m))) return d.id;
       return 'UNASSIGNED';
     };
-
-    const getDispenserLabel = (dispId) => {
-      if (dispId === 'UNASSIGNED') return 'Other POS';
-      return DISPENSER_MAP.find((d) => d.id === dispId)?.label || dispId;
-    };
-
-    const fmtINR = (n) => {
-      const num = Number(n) || 0;
-      return '₹' + num.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    };
+    const getDispenserLabel = (id) => (id === 'UNASSIGNED' ? 'Other POS' : DISPENSER_MAP.find((d) => d.id === id)?.label || id);
+    const fmtINR = (n) => '₹' + (Number(n) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
     const findCol = (obj, candidates) => {
       const keys = Object.keys(obj || {});
@@ -97,27 +752,16 @@
     const parseTransactionDate = (rawVal) => {
       const s = cleanStr(rawVal);
       if (!s) return { dateKey: 'Unknown', timeStr: 'Unknown', sortKey: 0 };
-
       let m = s.match(/(\d{4})[-/](\d{2})[-/](\d{2})[T\s]+(\d{2}):(\d{2})(?::(\d{2}))?/);
       if (m) {
         const [, yyyy, mm, dd, hh, min, ss = '00'] = m;
-        return {
-          dateKey: `${yyyy}-${mm}-${dd}`,
-          timeStr: `${hh}:${min}:${ss}`,
-          sortKey: Number(`${yyyy}${mm}${dd}${hh}${min}${ss}`)
-        };
+        return { dateKey: `${yyyy}-${mm}-${dd}`, timeStr: `${hh}:${min}:${ss}`, sortKey: Number(`${yyyy}${mm}${dd}${hh}${min}${ss}`) };
       }
-
       m = s.match(/(\d{2})[-/](\d{2})[-/](\d{4})[T\s]+(\d{2}):(\d{2})(?::(\d{2}))?/);
       if (m) {
         const [, dd, mm, yyyy, hh, min, ss = '00'] = m;
-        return {
-          dateKey: `${yyyy}-${mm}-${dd}`,
-          timeStr: `${hh}:${min}:${ss}`,
-          sortKey: Number(`${yyyy}${mm}${dd}${hh}${min}${ss}`)
-        };
+        return { dateKey: `${yyyy}-${mm}-${dd}`, timeStr: `${hh}:${min}:${ss}`, sortKey: Number(`${yyyy}${mm}${dd}${hh}${min}${ss}`) };
       }
-
       const d = new Date(s);
       if (!Number.isNaN(d.getTime())) {
         const yyyy = String(d.getFullYear());
@@ -126,13 +770,8 @@
         const hh = String(d.getHours()).padStart(2, '0');
         const min = String(d.getMinutes()).padStart(2, '0');
         const ss = String(d.getSeconds()).padStart(2, '0');
-        return {
-          dateKey: `${yyyy}-${mm}-${dd}`,
-          timeStr: `${hh}:${min}:${ss}`,
-          sortKey: Number(`${yyyy}${mm}${dd}${hh}${min}${ss}`)
-        };
+        return { dateKey: `${yyyy}-${mm}-${dd}`, timeStr: `${hh}:${min}:${ss}`, sortKey: Number(`${yyyy}${mm}${dd}${hh}${min}${ss}`) };
       }
-
       return { dateKey: s.slice(0, 10) || 'Unknown', timeStr: s.slice(11, 19) || 'Unknown', sortKey: 0 };
     };
 
@@ -140,9 +779,7 @@
       const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
       if (lines.length < 2) return [];
       const splitLine = (line) => {
-        const out = [];
-        let cur = '';
-        let inQ = false;
+        const out = []; let cur = ''; let inQ = false;
         for (let i = 0; i < line.length; i++) {
           const ch = line[i];
           if (ch === '"') inQ = !inQ;
@@ -161,55 +798,45 @@
       });
     };
 
-    // =========================================================================
-    // 2. MAIN APP COMPONENT
-    // =========================================================================
-    function App() {
+    function PaytmReconcilerApp({ onGoHub }) {
       const [rows, setRows] = useState([]);
       const [assignments, setAssignments] = useState([]);
       const [creditEntries, setCreditEntries] = useState([]);
       const [lastAssignedByDisp, setLastAssignedByDisp] = useState({});
       const [activeTab, setActiveTab] = useState('reconcile');
       const [selectedDisp, setSelectedDisp] = useState('DISP2');
-      const [selectedPosFilter, setSelectedPosFilter] = useState('ALL');
       const [selectedDateFilter, setSelectedDateFilter] = useState('ALL');
+      const [selectedPosFilter, setSelectedPosFilter] = useState('ALL');
+      const [minAmountFilter, setMinAmountFilter] = useState(0);
       const [search, setSearch] = useState('');
-      const [sortDir, setSortDir] = useState('desc');
-
+      const [sortDir, setSortDir] = useState('desc'); // desc | asc | amount_desc
       const [startUid, setStartUid] = useState(null);
       const [endUid, setEndUid] = useState(null);
       const [pickMode, setPickMode] = useState('start');
       const [dsmName, setDsmName] = useState('');
       const [shiftType, setShiftType] = useState('Shift 2');
-      const [statusMsg, setStatusMsg] = useState('');
-      const [summaryDate, setSummaryDate] = useState('');
-
-      const [syncStatus, setSyncStatus] = useState('local'); // local | syncing | synced | offline
-      const isInitialMountRef = useRef(true);
-      const hasCompletedInitialPullRef = useRef(false);
-      const skipNextPushRef = useRef(false);
-
+      const [summaryDate, setSummaryDate] = useState('ALL');
+      const [deleteUnassignedDate, setDeleteUnassignedDate] = useState('');
       const [moveModalRow, setMoveModalRow] = useState(null);
-      const [moveTargetId, setMoveTargetId] = useState('');
       const [moveMode, setMoveMode] = useState('dsm');
+      const [moveTargetId, setMoveTargetId] = useState('');
       const [moveTargetDisp, setMoveTargetDisp] = useState('DISP1');
-
       const [creditModalRow, setCreditModalRow] = useState(null);
       const [creditCustName, setCreditCustName] = useState('');
-
+      const [creditTargetAsgnId, setCreditTargetAsgnId] = useState('');
+      const [syncStatus, setSyncStatus] = useState('idle');
+      const [statusMsg, setStatusMsg] = useState('');
       const fileInputRef = useRef(null);
-      const restoreInputRef = useRef(null);
+      const restoreRef = useRef(null);
+      const skipNextPushRef = useRef(false);
+      const hasPulledRef = useRef(false);
 
-      // Helper: Push to Netlify Cloud
-      const pushPaytmToCloud = async (payload) => {
+      const pushToCloud = async (payload) => {
+        setSyncStatus('syncing');
         try {
-          setSyncStatus('syncing');
-          const res = await fetch(CLOUD_ENDPOINT, {
+          const res = await fetch(API_ENDPOINT, {
             method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'X-Station-Pin': CLOUD_PIN
-            },
+            headers: { 'Content-Type': 'application/json', 'X-Station-Pin': PAYTM_CLOUD_KEY },
             body: JSON.stringify({ data: payload })
           });
           if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -219,80 +846,60 @@
         }
       };
 
-      // Helper: Pull from Netlify Cloud
-      const pullPaytmFromCloud = async (fallbackLocalData, silent = false) => {
+      const pullFromCloud = async (local) => {
+        setSyncStatus('syncing');
         try {
-          setSyncStatus('syncing');
-          const res = await fetch(CLOUD_ENDPOINT, {
-            method: 'GET',
-            headers: { 'X-Station-Pin': CLOUD_PIN }
-          });
+          const res = await fetch(API_ENDPOINT, { method: 'GET', headers: { 'X-Station-Pin': PAYTM_CLOUD_KEY } });
           if (!res.ok) throw new Error('HTTP ' + res.status);
           const json = await res.json();
           if (json.exists && json.record?.data) {
-            const remoteData = json.record.data;
             skipNextPushRef.current = true;
-            if (Array.isArray(remoteData.rows)) setRows(remoteData.rows);
-            if (Array.isArray(remoteData.assignments)) setAssignments(remoteData.assignments);
-            if (Array.isArray(remoteData.creditEntries)) setCreditEntries(remoteData.creditEntries);
-            if (remoteData.lastAssignedByDisp) setLastAssignedByDisp(remoteData.lastAssignedByDisp);
+            const rd = json.record.data;
+            if (Array.isArray(rd.rows)) setRows(rd.rows);
+            if (Array.isArray(rd.assignments)) setAssignments(rd.assignments);
+            if (Array.isArray(rd.creditEntries)) setCreditEntries(rd.creditEntries);
+            if (rd.lastAssignedByDisp) setLastAssignedByDisp(rd.lastAssignedByDisp);
             setSyncStatus('synced');
-            if (!silent) setStatusMsg('Synced latest data from Netlify Cloud.');
+          } else if (local?.rows?.length > 0) {
+            await pushToCloud(local);
+            setSyncStatus('synced');
           } else {
-            await pushPaytmToCloud(fallbackLocalData);
-            if (!silent) setStatusMsg('Initialized Paytm data on Cloud.');
+            setSyncStatus('synced');
           }
         } catch (err) {
           setSyncStatus('offline');
-          if (!silent) setStatusMsg('Cloud unreachable — using local copy.');
         } finally {
-          hasCompletedInitialPullRef.current = true;
+          hasPulledRef.current = true;
         }
       };
 
-      // Load localStorage on mount, then pull from Netlify Cloud
       useEffect(() => {
-        let localData = { rows: [], assignments: [], creditEntries: [], lastAssignedByDisp: {} };
+        let local = null;
         try {
-          const saved = localStorage.getItem(STORAGE_KEY);
+          const saved = localStorage.getItem(PAYTM_STORAGE_KEY);
           if (saved) {
-            const parsed = JSON.parse(saved);
-            if (Array.isArray(parsed.rows)) { setRows(parsed.rows); localData.rows = parsed.rows; }
-            if (Array.isArray(parsed.assignments)) { setAssignments(parsed.assignments); localData.assignments = parsed.assignments; }
-            if (Array.isArray(parsed.creditEntries)) { setCreditEntries(parsed.creditEntries); localData.creditEntries = parsed.creditEntries; }
-            if (parsed.lastAssignedByDisp) { setLastAssignedByDisp(parsed.lastAssignedByDisp); localData.lastAssignedByDisp = parsed.lastAssignedByDisp; }
+            local = JSON.parse(saved);
+            if (Array.isArray(local.rows)) setRows(local.rows);
+            if (Array.isArray(local.assignments)) setAssignments(local.assignments);
+            if (Array.isArray(local.creditEntries)) setCreditEntries(local.creditEntries);
+            if (local.lastAssignedByDisp) setLastAssignedByDisp(local.lastAssignedByDisp);
           }
-        } catch (err) {
-          console.error('Local load failed:', err);
-        }
-        pullPaytmFromCloud(localData, true);
+        } catch (e) {}
+        pullFromCloud(local);
       }, []);
 
-      // Auto-save to localStorage + debounce push to Netlify Cloud
       useEffect(() => {
-        try {
-          localStorage.setItem(
-            STORAGE_KEY,
-            JSON.stringify({ rows, assignments, creditEntries, lastAssignedByDisp })
-          );
-        } catch (err) {
-          console.error('Local save failed:', err);
-        }
-        if (isInitialMountRef.current) { isInitialMountRef.current = false; return; }
-        if (!hasCompletedInitialPullRef.current) return;
+        const payload = { rows, assignments, creditEntries, lastAssignedByDisp };
+        try { localStorage.setItem(PAYTM_STORAGE_KEY, JSON.stringify(payload)); } catch (e) {}
+        if (!hasPulledRef.current) return;
         if (skipNextPushRef.current) { skipNextPushRef.current = false; return; }
-        const timer = setTimeout(() => {
-          pushPaytmToCloud({ rows, assignments, creditEntries, lastAssignedByDisp });
-        }, 400);
-        return () => clearTimeout(timer);
+        const t = setTimeout(() => pushToCloud(payload), 400);
+        return () => clearTimeout(t);
       }, [rows, assignments, creditEntries, lastAssignedByDisp]);
 
-      // Map uid -> assignment & credit
       const assignedMap = useMemo(() => {
         const m = {};
-        assignments.forEach((a) => {
-          a.uids.forEach((uid) => { m[uid] = a; });
-        });
+        assignments.forEach((a) => (a.uids || []).forEach((u) => { m[u] = a; }));
         return m;
       }, [assignments]);
 
@@ -302,250 +909,140 @@
         return m;
       }, [creditEntries]);
 
-      const rowsByUid = useMemo(() => {
-        const m = {};
-        rows.forEach((r) => { m[r.uid] = r; });
-        return m;
-      }, [rows]);
-
-      // Auto-pick opening txn for selected dispenser
       useEffect(() => {
         if (selectedDisp === 'UNASSIGNED') return;
         const lastKey = lastAssignedByDisp[selectedDisp];
         if (lastKey === undefined || startUid !== null) return;
         const dispUnassignedAsc = rows
-          .filter((r) => r.dispId === selectedDisp && !assignedMap[r.uid] && !creditMap[r.uid] && r.sortKey > lastKey)
+          .filter((r) => r.dispId === selectedDisp && !assignedMap[r.uid] && r.sortKey > lastKey)
           .sort((a, b) => a.sortKey - b.sortKey);
         if (dispUnassignedAsc.length > 0) {
           setStartUid(dispUnassignedAsc[0].uid);
           setPickMode('end');
         }
-      }, [selectedDisp, rows, assignedMap, creditMap, lastAssignedByDisp, startUid]);
-
-      const availablePosIds = useMemo(() => {
-        const set = new Set();
-        rows.forEach((r) => {
-          if (selectedDisp === 'ALL' || r.dispId === selectedDisp) {
-            if (r.posId) set.add(r.posId);
-          }
-        });
-        return Array.from(set).sort();
-      }, [rows, selectedDisp]);
+      }, [selectedDisp, rows, assignedMap, lastAssignedByDisp, startUid]);
 
       const availableDates = useMemo(() => {
         const set = new Set();
-        rows.forEach((r) => {
-          if (r.dateKey && r.dateKey !== 'Unknown') set.add(r.dateKey);
-        });
+        rows.forEach((r) => { if (r.dateKey && r.dateKey !== 'Unknown') set.add(r.dateKey); });
         return Array.from(set).sort().reverse();
       }, [rows]);
 
+      const latestDateKey = useMemo(() => availableDates[0] || '', [availableDates]);
+
+      const availablePosIds = useMemo(() => {
+        const set = new Set();
+        rows.forEach((r) => { if (r.dispId === selectedDisp && r.posId) set.add(r.posId); });
+        return Array.from(set).sort();
+      }, [rows, selectedDisp]);
+
       const posFilterOptions = useMemo(() => {
-        if (selectedDisp === 'DISP2') {
-          return [
-            { value: 'DISP_TID', label: 'Dispenser 2 + TID 27560562' },
-            { value: 'BAYS', label: 'Bay 3 & Bay 4' }
-          ];
-        }
-        if (selectedDisp === 'DISP4') {
-          return [
-            { value: 'DISP_TID', label: 'Dispenser 4 + TID 27303958' },
-            { value: 'BAYS', label: 'Bay 7 & Bay 8' }
-          ];
-        }
-        if (selectedDisp === 'UNASSIGNED' || selectedDisp === 'ALL') {
-          return availablePosIds.map((pid) => ({ value: pid, label: pid }));
-        }
-        const disp = DISPENSER_MAP.find((d) => d.id === selectedDisp);
-        if (disp) {
-          const tid = disp.match.find((m) => /^\d+$/.test(m));
-          return [{ value: 'DISP_TID', label: `${disp.label}${tid ? ` + TID ${tid}` : ''}` }];
-        }
-        return availablePosIds.map((pid) => ({ value: pid, label: pid }));
+        if (selectedDisp === 'DISP2') return [{ value: 'DISP_TID', label: 'Dispenser 2 + TID 27560562' }, { value: 'BAYS', label: 'Bay 3 & Bay 4' }];
+        if (selectedDisp === 'DISP4') return [{ value: 'DISP_TID', label: 'Dispenser 4 + TID 27303958' }, { value: 'BAYS', label: 'Bay 7 & Bay 8' }];
+        return availablePosIds.map((p) => ({ value: p, label: p }));
       }, [selectedDisp, availablePosIds]);
 
       const visibleRows = useMemo(() => {
-        let list = rows.filter((r) => (selectedDisp === 'ALL' ? true : r.dispId === selectedDisp));
-        if (selectedDateFilter !== 'ALL') {
-          list = list.filter((r) => r.dateKey === selectedDateFilter);
-        }
-        if (selectedPosFilter !== 'ALL') {
-          if (selectedPosFilter === 'BAYS') {
-            list = list.filter((r) => r.posId.toLowerCase().includes('bay'));
-          } else if (selectedPosFilter === 'DISP_TID') {
-            list = list.filter((r) => !r.posId.toLowerCase().includes('bay'));
-          } else {
-            list = list.filter((r) => r.posId === selectedPosFilter);
-          }
-        }
+        let list = rows.filter((r) => r.dispId === selectedDisp);
+        if (selectedDateFilter !== 'ALL') list = list.filter((r) => r.dateKey === selectedDateFilter);
+        if (selectedPosFilter === 'BAYS') list = list.filter((r) => (r.posId || '').toLowerCase().includes('bay'));
+        else if (selectedPosFilter === 'DISP_TID') list = list.filter((r) => !(r.posId || '').toLowerCase().includes('bay'));
+        else if (selectedPosFilter !== 'ALL') list = list.filter((r) => r.posId === selectedPosFilter);
+        if (minAmountFilter > 0) list = list.filter((r) => (Number(r.amount) || 0) >= minAmountFilter);
         if (search.trim()) {
           const q = search.trim().toLowerCase();
           list = list.filter((r) =>
-            r.orderId.toLowerCase().includes(q) ||
-            r.posId.toLowerCase().includes(q) ||
-            r.customer.toLowerCase().includes(q) ||
-            r.note.toLowerCase().includes(q) ||
-            String(r.amount).includes(q) ||
-            r.timeStr.toLowerCase().includes(q) ||
-            r.dateKey.toLowerCase().includes(q)
+            String(r.amount).includes(q) || (r.orderId || '').toLowerCase().includes(q) ||
+            (r.posId || '').toLowerCase().includes(q) || (r.customer || '').toLowerCase().includes(q) ||
+            (r.note || '').toLowerCase().includes(q) || (r.dateKey || '').includes(q) || (r.timeStr || '').includes(q)
           );
         }
-        return [...list].sort((a, b) => (sortDir === 'desc' ? b.sortKey - a.sortKey : a.sortKey - b.sortKey));
-      }, [rows, selectedDisp, selectedDateFilter, selectedPosFilter, search, sortDir]);
+        return [...list].sort((a, b) => {
+          if (sortDir === 'amount_desc') return (Number(b.amount) || 0) - (Number(a.amount) || 0);
+          return sortDir === 'desc' ? b.sortKey - a.sortKey : a.sortKey - b.sortKey;
+        });
+      }, [rows, selectedDisp, selectedDateFilter, selectedPosFilter, minAmountFilter, search, sortDir]);
 
-      const unassignedRows = useMemo(() => {
-        return [...rows]
-          .filter((r) => !assignedMap[r.uid] && !creditMap[r.uid])
-          .sort((a, b) => b.sortKey - a.sortKey);
-      }, [rows, assignedMap, creditMap]);
+      const unassignedRows = useMemo(() => rows.filter((r) => !assignedMap[r.uid]).sort((a, b) => b.sortKey - a.sortKey), [rows, assignedMap]);
+      const oldUnassignedDates = useMemo(() => {
+        const set = new Set();
+        unassignedRows.forEach((r) => { if (r.dateKey && r.dateKey !== 'Unknown' && latestDateKey && r.dateKey < latestDateKey) set.add(r.dateKey); });
+        return Array.from(set).sort();
+      }, [unassignedRows, latestDateKey]);
 
       const creditTotal = useMemo(() => creditEntries.reduce((s, c) => s + (Number(c.amount) || 0), 0), [creditEntries]);
 
       const rangeInfo = useMemo(() => {
         if (!startUid || !endUid) return { items: [], before12: 0, after12: 0, total: 0, set: new Set() };
-        const dispAsc = rows
-          .filter((r) => (selectedDisp === 'ALL' ? true : r.dispId === selectedDisp) && !assignedMap[r.uid] && !creditMap[r.uid])
-          .sort((a, b) => a.sortKey - b.sortKey);
-
+        const dispAsc = rows.filter((r) => r.dispId === selectedDisp && !assignedMap[r.uid]).sort((a, b) => a.sortKey - b.sortKey);
         const idxA = dispAsc.findIndex((r) => r.uid === startUid);
         const idxB = dispAsc.findIndex((r) => r.uid === endUid);
         if (idxA === -1 || idxB === -1) return { items: [], before12: 0, after12: 0, total: 0, set: new Set() };
-
-        const lo = Math.min(idxA, idxB);
-        const hi = Math.max(idxA, idxB);
-        const items = dispAsc.slice(lo, hi + 1);
+        const items = dispAsc.slice(Math.min(idxA, idxB), Math.max(idxA, idxB) + 1);
         const firstDateKey = items[0]?.dateKey;
-
-        let before12 = 0;
-        let after12 = 0;
+        let before12 = 0; let after12 = 0;
         items.forEach((r) => {
           if (shiftType === 'Shift 2' && firstDateKey && r.dateKey > firstDateKey) after12 += r.amount;
           else before12 += r.amount;
         });
-
         return { items, before12, after12, total: before12 + after12, set: new Set(items.map((r) => r.uid)) };
-      }, [rows, selectedDisp, assignedMap, creditMap, startUid, endUid, shiftType]);
+      }, [rows, selectedDisp, assignedMap, startUid, endUid, shiftType]);
 
-      const selectedSet = rangeInfo.set;
+      const totals = useMemo(() => ({
+        before: assignments.reduce((s, a) => s + (a.before12 || 0), 0),
+        after: assignments.reduce((s, a) => s + (a.after12 || 0), 0),
+        grand: assignments.reduce((s, a) => s + (a.total || 0), 0),
+        unassigned: unassignedRows.reduce((s, r) => s + (r.amount || 0), 0)
+      }), [assignments, unassignedRows]);
 
-      const totals = useMemo(() => {
-        const assignedBefore = assignments.reduce((s, a) => s + a.before12, 0);
-        const assignedAfter = assignments.reduce((s, a) => s + a.after12, 0);
-        const assignedGrand = assignedBefore + assignedAfter;
-        const unassignedTotal = unassignedRows.reduce((s, r) => s + r.amount, 0);
-        return { assignedBefore, assignedAfter, assignedGrand, unassignedTotal };
-      }, [assignments, unassignedRows]);
-
-      // Day-by-day Daily DSM Summary calculations
-      const summaryDates = useMemo(() => {
-        const set = new Set();
-        assignments.forEach((a) => { if (a.dateKey) set.add(a.dateKey); });
-        return Array.from(set).sort();
-      }, [assignments]);
-
-      useEffect(() => {
-        if (!summaryDate && summaryDates.length > 0) {
-          setSummaryDate(summaryDates[summaryDates.length - 1]);
-        }
-      }, [summaryDates, summaryDate]);
-
-      const filteredSummaryAssignments = useMemo(() => {
-        if (!summaryDate || summaryDate === 'ALL') return assignments;
-        return assignments.filter((a) => a.dateKey === summaryDate);
-      }, [assignments, summaryDate]);
-
-      const summaryBreakdownRows = useMemo(() => {
-        return filteredSummaryAssignments.map((a) => {
-          let dispTid = 0;
-          let bays = 0;
-          a.uids.forEach((uid) => {
-            const r = rowsByUid[uid];
+      const summaryDates = useMemo(() => Array.from(new Set(assignments.map((a) => a.dateKey).filter(Boolean))).sort().reverse(), [assignments]);
+      const filteredAssignments = useMemo(() => (summaryDate === 'ALL' ? assignments : assignments.filter((a) => a.dateKey === summaryDate)), [assignments, summaryDate]);
+      const summaryTotals = useMemo(() => {
+        let dispTid = 0; let bays = 0; let b12 = 0; let a12 = 0; let tot = 0;
+        filteredAssignments.forEach((a) => {
+          (a.uids || []).forEach((u) => {
+            const r = rows.find((x) => x.uid === u);
             if (!r) return;
             if ((r.posId || '').toLowerCase().includes('bay')) bays += r.amount;
             else dispTid += r.amount;
           });
-          return { ...a, dispTid, bays };
+          b12 += a.before12 || 0;
+          a12 += a.after12 || 0;
+          tot += a.total || 0;
         });
-      }, [filteredSummaryAssignments, rowsByUid]);
-
-      const summaryTotals = useMemo(() => {
-        return summaryBreakdownRows.reduce(
-          (acc, a) => ({
-            dispTid: acc.dispTid + a.dispTid,
-            bays: acc.bays + a.bays,
-            before12: acc.before12 + a.before12,
-            after12: acc.after12 + a.after12,
-            total: acc.total + a.total
-          }),
-          { dispTid: 0, bays: 0, before12: 0, after12: 0, total: 0 }
-        );
-      }, [summaryBreakdownRows]);
+        return { dispTid, bays, b12, a12, tot };
+      }, [filteredAssignments, rows]);
 
       const monthlyBankRows = useMemo(() => {
         const byDate = {};
         assignments.forEach((a) => {
           if (!byDate[a.dateKey]) byDate[a.dateKey] = { dateKey: a.dateKey, before12: 0, after12: 0 };
-          byDate[a.dateKey].before12 += a.before12;
-          byDate[a.dateKey].after12 += a.after12;
+          byDate[a.dateKey].before12 += a.before12 || 0;
+          byDate[a.dateKey].after12 += a.after12 || 0;
         });
-        const sortedDates = Object.keys(byDate).sort();
         let prevAfter = 0;
-        return sortedDates.map((dk) => {
+        return Object.keys(byDate).sort().map((dk) => {
           const cur = byDate[dk];
-          const expectedCredit = prevAfter + cur.before12;
-          const row = { dateKey: dk, prevAfter12: prevAfter, todayBefore12: cur.before12, todayAfter12: cur.after12, expectedCredit };
+          const row = { dateKey: dk, prevAfter12: prevAfter, todayBefore12: cur.before12, expectedCredit: prevAfter + cur.before12, todayAfter12: cur.after12 };
           prevAfter = cur.after12;
           return row;
         });
       }, [assignments]);
 
-      // Backup & Restore
-      const handleBackupData = () => {
-        const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), rows, assignments, creditEntries, lastAssignedByDisp }, null, 2)], { type: 'application/json' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `PaytmReconciler_Backup_${new Date().toISOString().slice(0, 10)}.json`;
-        a.click();
-        URL.revokeObjectURL(url);
-        setStatusMsg('Backup downloaded.');
-      };
-
-      const handleRestoreData = (e) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
-        const reader = new FileReader();
-        reader.onload = (ev) => {
-          try {
-            let parsed = JSON.parse(String(ev.target?.result || '').trim());
-            if (typeof parsed === 'string') parsed = JSON.parse(parsed);
-            if (!Array.isArray(parsed?.rows) || !Array.isArray(parsed?.assignments)) {
-              throw new Error('Invalid backup file format.');
-            }
-            setRows(parsed.rows);
-            setAssignments(parsed.assignments);
-            setCreditEntries(Array.isArray(parsed.creditEntries) ? parsed.creditEntries : []);
-            if (parsed.lastAssignedByDisp) setLastAssignedByDisp(parsed.lastAssignedByDisp);
-            setSelectedDateFilter('ALL');
-            setSelectedPosFilter('ALL');
-            setSearch('');
-            setStartUid(null);
-            setEndUid(null);
-            setStatusMsg(`Restored ${parsed.rows.length} txn(s) and ${parsed.assignments.length} shift(s).`);
-          } catch (err) {
-            setStatusMsg(`Restore failed: ${err.message}`);
-          } finally {
-            e.target.value = '';
-          }
-        };
-        reader.readAsText(file);
+      const recalcAssignment = (asgn, nextUids) => {
+        const matched = nextUids.map((u) => rows.find((r) => r.uid === u)).filter(Boolean).sort((a, b) => a.sortKey - b.sortKey);
+        const firstDate = matched[0]?.dateKey || asgn.dateKey;
+        let b12 = 0; let a12 = 0;
+        matched.forEach((r) => {
+          if (asgn.shiftType === 'Shift 2' && firstDate && r.dateKey > firstDate) a12 += r.amount;
+          else b12 += r.amount;
+        });
+        return { ...asgn, uids: nextUids, count: matched.length, before12: b12, after12: a12, total: b12 + a12 };
       };
 
       const handleFileUpload = (e) => {
         const file = e.target.files?.[0];
         if (!file) return;
-        setStatusMsg(`Reading "${file.name}"...`);
-
         const reader = new FileReader();
         reader.onload = (ev) => {
           try {
@@ -556,55 +1053,30 @@
             } else {
               rawList = parseCSVRaw(new TextDecoder('utf-8').decode(ev.target.result));
             }
-
             const existingOrderIds = new Set(rows.map((r) => r.orderId));
-            let added = 0;
-            let skippedDup = 0;
-            const newParsed = [];
-
+            const newParsed = []; let skippedDup = 0;
             rawList.forEach((raw, idx) => {
               const status = cleanStr(findCol(raw, ['Status', 'Transaction_Status', 'Txn_Status'])).toUpperCase();
               if (status && status !== 'SUCCESS') return;
-
-              const amtRaw = cleanStr(findCol(raw, ['Amount', 'Settled_Amount', 'Settled_A', 'Total_Paid', 'Txn_Amount']));
-              const amount = parseFloat(amtRaw.replace(/[^0-9.-]/g, ''));
+              const amount = parseFloat(cleanStr(findCol(raw, ['Amount', 'Settled_Amount', 'Settled_A', 'Total_Paid', 'Txn_Amount'])).replace(/[^0-9.-]/g, ''));
               if (Number.isNaN(amount) || amount <= 0) return;
-
               const orderId = cleanStr(findCol(raw, ['Order_ID', 'OrderId', 'Transaction_ID', 'Transactio'])) || `ROW_${Date.now()}_${idx}`;
               if (existingOrderIds.has(orderId)) { skippedDup += 1; return; }
               existingOrderIds.add(orderId);
-
               const posId = cleanStr(findCol(raw, ['POS_ID', 'Pos_Id', 'TID', 'Terminal_ID', 'Device_ID']));
-              const payMode = cleanStr(findCol(raw, ['Payment_Mode', 'Payment_Type', 'Payment_'])) || 'UPI';
-              const customer = cleanStr(findCol(raw, ['Customer', 'Customer_VPA', 'VPA', 'Customer_Name']));
-              const note = cleanStr(findCol(raw, ['Note', 'Link_Description', 'Link_Descr', 'Remarks']));
-              const txnDateRaw = findCol(raw, ['Transaction_Date', 'Updated_Date', 'Date']);
-              const { dateKey, timeStr, sortKey } = parseTransactionDate(txnDateRaw);
-
+              const { dateKey, timeStr, sortKey } = parseTransactionDate(findCol(raw, ['Transaction_Date', 'Updated_Date', 'Date']));
               newParsed.push({
-                uid: `${orderId}_${idx}`,
-                orderId,
-                amount,
-                posId,
-                dispId: getDispenserId(posId),
-                payMode,
-                customer,
-                note,
-                dateKey,
-                timeStr,
-                sortKey
+                uid: `${orderId}_${idx}`, orderId, amount, posId, dispId: getDispenserId(posId),
+                payMode: cleanStr(findCol(raw, ['Payment_Mode', 'Payment_Type', 'Payment_'])) || 'UPI',
+                customer: cleanStr(findCol(raw, ['Customer', 'Customer_VPA', 'VPA', 'Customer_Name'])),
+                note: cleanStr(findCol(raw, ['Note', 'Link_Description', 'Link_Descr', 'Remarks'])),
+                dateKey, timeStr, sortKey
               });
-              added += 1;
             });
-
-            if (added === 0 && skippedDup === 0) {
-              setStatusMsg(`Loaded "${file.name}", but no valid SUCCESS transactions were found.`);
-            } else {
-              setRows((prev) => [...prev, ...newParsed]);
-              setStatusMsg(`Imported ${added} new txn(s)${skippedDup > 0 ? ` (${skippedDup} duplicate(s) skipped)` : ''}.`);
-            }
+            setRows((prev) => [...prev, ...newParsed]);
+            setStatusMsg(`Imported ${newParsed.length} new txns${skippedDup > 0 ? ` (${skippedDup} duplicates skipped)` : ''}.`);
           } catch (err) {
-            setStatusMsg(`Error reading "${file.name}": ${err.message}`);
+            setStatusMsg(`CSV Error: ${err.message}`);
           } finally {
             e.target.value = '';
           }
@@ -613,244 +1085,179 @@
       };
 
       const handleRowClick = (uid) => {
-        if (assignedMap[uid] || creditMap[uid]) return;
-        const clickedRow = rowsByUid[uid];
+        if (assignedMap[uid]) return;
+        const clickedRow = rows.find((r) => r.uid === uid);
         if (!clickedRow) return;
-
         if (pickMode === 'start') {
           if (endUid) {
-            const endRow = rowsByUid[endUid];
-            if (endRow && clickedRow.sortKey > endRow.sortKey) {
-              setStatusMsg('First Txn cannot be later than Last Txn.');
-              return;
-            }
+            const endRow = rows.find((r) => r.uid === endUid);
+            if (endRow && clickedRow.sortKey > endRow.sortKey) { setStatusMsg('First Txn cannot be later than Last Txn.'); return; }
           }
-          setStartUid(uid);
-          setEndUid(null);
-          setPickMode('end');
+          setStartUid(uid); setEndUid(null); setPickMode('end');
         } else {
           if (startUid) {
-            const startRow = rowsByUid[startUid];
-            if (startRow && clickedRow.sortKey < startRow.sortKey) {
-              setStatusMsg('Last Txn cannot be earlier than First Txn.');
-              return;
-            }
+            const startRow = rows.find((r) => r.uid === startUid);
+            if (startRow && clickedRow.sortKey < startRow.sortKey) { setStatusMsg('Last Txn cannot be earlier than First Txn.'); return; }
           }
           setEndUid(uid);
         }
       };
 
       const handleAssignShift = () => {
-        if (rangeInfo.items.length === 0) {
-          setStatusMsg('Please select First and Last unassigned transactions first.');
-          return;
-        }
+        if (rangeInfo.items.length === 0) { setStatusMsg('Select First and Last unassigned transactions first.'); return; }
         const name = dsmName.trim() || 'Unnamed DSM';
         const firstItem = rangeInfo.items[0];
         const lastItem = rangeInfo.items[rangeInfo.items.length - 1];
-
-        const record = {
-          id: `ASG_${Date.now()}`,
-          dsmName: name,
-          dispId: selectedDisp,
-          shiftType,
-          dateKey: firstItem.dateKey,
-          before12: rangeInfo.before12,
-          after12: rangeInfo.after12,
-          total: rangeInfo.total,
-          count: rangeInfo.items.length,
-          uids: rangeInfo.items.map((r) => r.uid)
-        };
-
-        setAssignments((prev) => [...prev, record]);
+        setAssignments((prev) => [...prev, {
+          id: `ASG_${Date.now()}`, dsmName: name, dispId: selectedDisp, shiftType,
+          dateKey: firstItem.dateKey, before12: rangeInfo.before12, after12: rangeInfo.after12,
+          total: rangeInfo.total, count: rangeInfo.items.length, uids: rangeInfo.items.map((r) => r.uid)
+        }]);
         setLastAssignedByDisp((prev) => ({ ...prev, [selectedDisp]: lastItem.sortKey }));
-        setStartUid(null);
-        setEndUid(null);
-        setPickMode('end');
-        setDsmName('');
-        const nextShift = shiftType === 'Shift 1' ? 'Shift 2' : 'Shift 1';
-        setShiftType(nextShift);
-        setSummaryDate(firstItem.dateKey);
-        setStatusMsg(`Assigned ${rangeInfo.items.length} txns (${fmtINR(rangeInfo.total)}) to ${name} — ${shiftType}.`);
-      };
-
-      const handleRemoveAssignment = (id) => {
-        setAssignments((prev) => prev.filter((a) => a.id !== id));
-      };
-
-      const handleAssignToCredit = () => {
-        if (!creditModalRow) return;
-        const name = creditCustName.trim() || creditModalRow.customer || 'Credit Customer';
-        setCreditEntries((prev) => [
-          {
-            uid: creditModalRow.uid,
-            orderId: creditModalRow.orderId,
-            dateKey: creditModalRow.dateKey,
-            timeStr: creditModalRow.timeStr,
-            posId: creditModalRow.posId,
-            dispId: creditModalRow.dispId,
-            payMode: creditModalRow.payMode,
-            amount: creditModalRow.amount,
-            customerName: name,
-            note: creditModalRow.note || ''
-          },
-          ...prev
-        ]);
-        setStatusMsg(`Assigned ${fmtINR(creditModalRow.amount)} to Credit Customer: ${name}.`);
-        setCreditModalRow(null);
-        setCreditCustName('');
-      };
-
-      const handleRemoveCreditEntry = (uid) => {
-        setCreditEntries((prev) => prev.filter((c) => c.uid !== uid));
-        setStatusMsg('Moved payment back to Unassigned.');
+        setStartUid(null); setEndUid(null); setPickMode('end'); setDsmName('');
+        setShiftType(shiftType === 'Shift 1' ? 'Shift 2' : 'Shift 1');
+        setStatusMsg(`Assigned ${rangeInfo.items.length} txns (${fmtINR(rangeInfo.total)}) to ${name}.`);
       };
 
       const handleMoveTransaction = () => {
         if (!moveModalRow) return;
         const rowObj = moveModalRow;
-        const recalc = (asgn, nextUids) => {
-          const matched = nextUids.map((u) => rowsByUid[u]).filter(Boolean).sort((a, b) => a.sortKey - b.sortKey);
-          const firstDate = matched[0]?.dateKey || asgn.dateKey;
-          let b12 = 0, a12 = 0;
-          matched.forEach((r) => {
-            if (asgn.shiftType === 'Shift 2' && firstDate && r.dateKey > firstDate) a12 += r.amount;
-            else b12 += r.amount;
-          });
-          return { ...asgn, uids: nextUids, count: matched.length, before12: b12, after12: a12, total: b12 + a12 };
-        };
-
         if (moveMode === 'dispenser') {
-          if (!moveTargetDisp) return;
-          setAssignments((prev) =>
-            prev.map((a) => (a.uids.includes(rowObj.uid) ? recalc(a, a.uids.filter((u) => u !== rowObj.uid)) : a)).filter((a) => a.uids.length > 0)
-          );
-          setRows((prev) => prev.map((r) => (r.uid === rowObj.uid ? { ...r, dispId: moveTargetDisp } : r)));
-          setStatusMsg(`Moved ${fmtINR(rowObj.amount)} to ${getDispenserLabel(moveTargetDisp)} as Unassigned.`);
-          setMoveModalRow(null);
-          setMoveTargetId('');
-          return;
+          setAssignments((prev) => prev.map((a) => a.uids.includes(rowObj.uid) ? recalcAssignment(a, a.uids.filter((u) => u !== rowObj.uid)) : a).filter((a) => a.uids.length > 0));
+          setRows((prev) => prev.map((r) => r.uid === rowObj.uid ? { ...r, dispId: moveTargetDisp } : r));
+          setStatusMsg(`Moved ${fmtINR(rowObj.amount)} to ${getDispenserLabel(moveTargetDisp)} (Unassigned).`);
+        } else if (moveTargetId) {
+          setAssignments((prev) => prev.map((a) => {
+            if (a.uids.includes(rowObj.uid) && a.id !== moveTargetId) return recalcAssignment(a, a.uids.filter((u) => u !== rowObj.uid));
+            if (a.id === moveTargetId && !a.uids.includes(rowObj.uid)) return recalcAssignment(a, [...a.uids, rowObj.uid]);
+            return a;
+          }).filter((a) => a.uids.length > 0));
+          setStatusMsg(`Assigned ${fmtINR(rowObj.amount)} to DSM shift.`);
         }
-
-        if (!moveTargetId) return;
-        setAssignments((prev) =>
-          prev
-            .map((a) => {
-              if (a.uids.includes(rowObj.uid) && a.id !== moveTargetId) return recalc(a, a.uids.filter((u) => u !== rowObj.uid));
-              if (a.id === moveTargetId && !a.uids.includes(rowObj.uid)) return recalc(a, [...a.uids, rowObj.uid]);
-              return a;
-            })
-            .filter((a) => a.uids.length > 0)
-        );
-        setStatusMsg(`Moved ${fmtINR(rowObj.amount)} successfully.`);
         setMoveModalRow(null);
-        setMoveTargetId('');
+      };
+
+      const handleSaveCredit = () => {
+        if (!creditModalRow) return;
+        const cust = creditCustName.trim() || 'Credit Customer';
+        const rowObj = creditModalRow;
+        const existingAsgn = assignedMap[rowObj.uid];
+        if (creditTargetAsgnId) {
+          setAssignments((prev) => prev.map((a) => {
+            if (a.uids.includes(rowObj.uid) && a.id !== creditTargetAsgnId) return recalcAssignment(a, a.uids.filter((u) => u !== rowObj.uid));
+            if (a.id === creditTargetAsgnId && !a.uids.includes(rowObj.uid)) return recalcAssignment(a, [...a.uids, rowObj.uid]);
+            return a;
+          }).filter((a) => a.uids.length > 0));
+        }
+        const linkedAsgn = assignments.find((a) => a.id === (creditTargetAsgnId || existingAsgn?.id));
+        setCreditEntries((prev) => [
+          ...prev.filter((c) => c.uid !== rowObj.uid),
+          { uid: rowObj.uid, customerName: cust, amount: rowObj.amount, dateKey: rowObj.dateKey, timeStr: rowObj.timeStr, orderId: rowObj.orderId, dsmName: linkedAsgn?.dsmName || existingAsgn?.dsmName || '' }
+        ]);
+        setStatusMsg(`Tagged ${fmtINR(rowObj.amount)} as Credit: ${cust}.`);
+        setCreditModalRow(null); setCreditCustName(''); setCreditTargetAsgnId('');
+      };
+
+      const handleRemoveCredit = (uid) => {
+        setCreditEntries((prev) => prev.filter((c) => c.uid !== uid));
+      };
+
+      const handleDeleteOldRow = (uid) => {
+        const target = rows.find((r) => r.uid === uid);
+        if (!target || !latestDateKey || target.dateKey >= latestDateKey) return;
+        setRows((prev) => prev.filter((r) => r.uid !== uid));
+        setCreditEntries((prev) => prev.filter((c) => c.uid !== uid));
+        setStatusMsg(`Deleted old entry (${target.dateKey} • ${fmtINR(target.amount)}).`);
+      };
+
+      const handleDeleteOldDate = () => {
+        if (!deleteUnassignedDate || !latestDateKey || deleteUnassignedDate >= latestDateKey) return;
+        const toDel = new Set(unassignedRows.filter((r) => r.dateKey === deleteUnassignedDate).map((r) => r.uid));
+        setRows((prev) => prev.filter((r) => !toDel.has(r.uid)));
+        setCreditEntries((prev) => prev.filter((c) => !toDel.has(c.uid)));
+        setStatusMsg(`Cleared ${toDel.size} old unassigned entries from ${deleteUnassignedDate}.`);
+        setDeleteUnassignedDate('');
+      };
+
+      const handleBackup = () => {
+        const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), rows, assignments, creditEntries, lastAssignedByDisp }, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `PaytmReconciler_Backup_${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        setStatusMsg('Paytm backup downloaded.');
+      };
+
+      const handleRestore = (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          try {
+            const parsed = JSON.parse(String(ev.target?.result || '').trim());
+            if (parsed?.diesel && parsed?.petrol) throw new Error('This is a QuickDSR backup file. Restore it inside QuickDSR.');
+            if (!Array.isArray(parsed?.rows) || !Array.isArray(parsed?.assignments)) throw new Error('Invalid Paytm backup file.');
+            setRows(parsed.rows);
+            setAssignments(parsed.assignments);
+            setCreditEntries(Array.isArray(parsed.creditEntries) ? parsed.creditEntries : []);
+            if (parsed.lastAssignedByDisp) setLastAssignedByDisp(parsed.lastAssignedByDisp);
+            setSelectedDateFilter('ALL'); setSelectedPosFilter('ALL'); setSearch(''); setMinAmountFilter(0);
+            pushToCloud(parsed);
+            setStatusMsg(`Restored Paytm backup! (${parsed.rows.length} txns, ${parsed.assignments.length} shifts)`);
+          } catch (err) {
+            setStatusMsg(`Restore failed: ${err.message}`);
+          } finally {
+            e.target.value = '';
+          }
+        };
+        reader.readAsText(file);
       };
 
       return (
         <div className="min-h-screen bg-slate-100 text-slate-900">
-          {/* Clean Light Header matching QuickDSR */}
           <header className="bg-white border-b border-slate-200 sticky top-0 z-30">
-            <div className="max-w-7xl mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <h1 className="text-base sm:text-lg font-extrabold tracking-tight text-slate-900">
-                  Paytm Reconciler
-                </h1>
-                <button
-                  type="button"
-                  onClick={() => pullPaytmFromCloud({ rows, assignments, creditEntries, lastAssignedByDisp }, false)}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer ${
-                    syncStatus === 'synced'
-                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                      : syncStatus === 'syncing'
-                      ? 'bg-blue-50 text-blue-700 border-blue-200'
-                      : 'bg-slate-100 text-slate-600 border-slate-200'
-                  }`}
-                  title="Click to sync with Netlify Cloud"
-                >
-                  <span>☁</span>
-                  <span>{syncStatus === 'synced' ? 'Synced' : syncStatus === 'syncing' ? 'Syncing…' : 'Local'}</span>
+            <div className="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <button type="button" onClick={onGoHub} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold cursor-pointer">
+                  <HomeIcon className="w-3.5 h-3.5 text-emerald-400" /><span>Hub</span>
+                </button>
+                <span className="font-extrabold text-base tracking-tight">Paytm Dispenser &amp; Shift Reconciler</span>
+                <button type="button" onClick={() => pullFromCloud({ rows, assignments, creditEntries, lastAssignedByDisp })} className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border cursor-pointer ${syncStatus === 'synced' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-600 border-slate-200'}`}>
+                  <CloudIcon className="w-3.5 h-3.5" /><span>{syncStatus === 'synced' ? 'Synced' : 'Local'}</span>
                 </button>
               </div>
               <div className="flex items-center gap-2">
                 <input ref={fileInputRef} type="file" accept=".csv,.xlsx" onChange={handleFileUpload} className="hidden" />
-                <input ref={restoreInputRef} type="file" accept=".json" onChange={handleRestoreData} className="hidden" />
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold cursor-pointer"
-                >
+                <button type="button" onClick={() => fileInputRef.current?.click()} className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold cursor-pointer">
                   Upload Paytm CSV
                 </button>
-                <button
-                  type="button"
-                  onClick={handleBackupData}
-                  title="Download Backup JSON"
-                  className="p-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 cursor-pointer"
-                >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V4" />
-                  </svg>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => restoreInputRef.current?.click()}
-                  title="Restore Backup JSON"
-                  className="p-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 cursor-pointer"
-                >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M17 8l-5-5m0 0L7 8m5-5v12" />
-                  </svg>
-                </button>
+                <button type="button" onClick={handleBackup} title="Download Backup (.json)" className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 cursor-pointer"><DownloadCloudIcon className="w-4 h-4" /></button>
+                <button type="button" onClick={() => restoreRef.current?.click()} title="Restore Backup (.json)" className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 cursor-pointer"><UploadCloudIcon className="w-4 h-4" /></button>
+                <input ref={restoreRef} type="file" accept=".json,application/json" onChange={handleRestore} className="hidden" />
               </div>
             </div>
           </header>
 
           <main className="max-w-7xl mx-auto px-4 py-4 space-y-4">
-            {statusMsg && (
-              <div className="px-4 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold flex items-center justify-between">
-                <span>{statusMsg}</span>
-                <button type="button" onClick={() => setStatusMsg('')} className="text-emerald-700 hover:text-emerald-950 font-extrabold cursor-pointer">Dismiss</button>
-              </div>
-            )}
+            {statusMsg && <div className="px-4 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold flex justify-between"><span>{statusMsg}</span><button onClick={() => setStatusMsg('')} className="cursor-pointer">Dismiss</button></div>}
 
-            {/* Totals Strip */}
             <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-              <div className="bg-white p-3.5 rounded-2xl border border-slate-200">
-                <div className="text-[10px] font-bold uppercase text-slate-400">Assigned Before 12 AM</div>
-                <div className="text-lg font-mono font-extrabold text-blue-700 mt-0.5">{fmtINR(totals.assignedBefore)}</div>
-              </div>
-              <div className="bg-white p-3.5 rounded-2xl border border-slate-200">
-                <div className="text-[10px] font-bold uppercase text-slate-400">Assigned After 12 AM</div>
-                <div className="text-lg font-mono font-extrabold text-amber-700 mt-0.5">{fmtINR(totals.assignedAfter)}</div>
-              </div>
-              <div className="bg-white p-3.5 rounded-2xl border border-slate-200">
-                <div className="text-[10px] font-bold uppercase text-slate-400">Assigned Grand Total</div>
-                <div className="text-lg font-mono font-extrabold text-emerald-700 mt-0.5">{fmtINR(totals.assignedGrand)}</div>
-              </div>
-              <div className="bg-amber-50/70 p-3.5 rounded-2xl border border-amber-200">
-                <div className="text-[10px] font-bold uppercase text-amber-800">Unassigned / Pending</div>
-                <div className="text-lg font-mono font-extrabold text-amber-900 mt-0.5">{fmtINR(totals.unassignedTotal)}</div>
-                <div className="text-[10px] font-semibold text-amber-700">{unassignedRows.length} txn(s)</div>
-              </div>
+              <div className="bg-white p-3.5 rounded-2xl border border-slate-200"><div className="text-[10px] font-bold uppercase text-slate-400">Assigned Before 12 AM</div><div className="text-lg font-mono font-extrabold text-blue-700">{fmtINR(totals.before)}</div></div>
+              <div className="bg-white p-3.5 rounded-2xl border border-slate-200"><div className="text-[10px] font-bold uppercase text-slate-400">Assigned After 12 AM</div><div className="text-lg font-mono font-extrabold text-amber-700">{fmtINR(totals.after)}</div></div>
+              <div className="bg-white p-3.5 rounded-2xl border border-slate-200"><div className="text-[10px] font-bold uppercase text-slate-400">Assigned Grand Total</div><div className="text-lg font-mono font-extrabold text-emerald-700">{fmtINR(totals.grand)}</div></div>
+              <div className="bg-amber-50 p-3.5 rounded-2xl border border-amber-200"><div className="text-[10px] font-bold uppercase text-amber-800">Unassigned ({unassignedRows.length})</div><div className="text-lg font-mono font-extrabold text-amber-900">{fmtINR(totals.unassigned)}</div></div>
             </section>
 
-            {/* Primary View Tabs */}
-            <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-2">
+            <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-2">
               {[
                 { id: 'reconcile', label: 'Reconcile' },
                 { id: 'unassigned', label: `Unassigned (${unassignedRows.length})` },
                 { id: 'credit', label: `Credit Customers (${creditEntries.length})` },
                 { id: 'monthly', label: 'Monthly Bank Tally' }
               ].map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setActiveTab(t.id)}
-                  className={`px-4 py-2 rounded-xl text-xs font-extrabold cursor-pointer ${
-                    activeTab === t.id ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
-                  }`}
-                >
+                <button key={t.id} onClick={() => setActiveTab(t.id)} className={`px-4 py-2 rounded-xl text-xs font-extrabold cursor-pointer ${activeTab === t.id ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'}`}>
                   {t.label}
                 </button>
               ))}
@@ -858,68 +1265,22 @@
 
             {activeTab === 'reconcile' && (
               <>
-                {/* Dispenser Selector */}
-                <section className="flex flex-wrap items-center gap-2">
-                  {DISPENSER_MAP.map((d) => {
-                    const cnt = rows.filter((r) => r.dispId === d.id).length;
-                    const active = selectedDisp === d.id;
-                    return (
-                      <button
-                        key={d.id}
-                        type="button"
-                        onClick={() => {
-                          setSelectedDisp(d.id);
-                          setSelectedPosFilter('ALL');
-                          setStartUid(null);
-                          setEndUid(null);
-                          setPickMode(lastAssignedByDisp[d.id] !== undefined ? 'end' : 'start');
-                        }}
-                        className={`px-3.5 py-2 rounded-xl text-xs font-extrabold border cursor-pointer ${
-                          active ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-                        }`}
-                      >
-                        {d.label} <span className={`ml-1 font-mono ${active ? 'text-emerald-400' : 'text-slate-400'}`}>({cnt})</span>
-                      </button>
-                    );
-                  })}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedDisp('UNASSIGNED');
-                      setSelectedPosFilter('ALL');
-                      setStartUid(null);
-                      setEndUid(null);
-                    }}
-                    className={`px-3.5 py-2 rounded-xl text-xs font-extrabold border cursor-pointer ${
-                      selectedDisp === 'UNASSIGNED' ? 'bg-amber-600 text-white border-amber-700' : 'bg-white text-amber-700 border-amber-200'
-                    }`}
-                  >
+                <div className="flex flex-wrap gap-2">
+                  {DISPENSER_MAP.map((d) => (
+                    <button key={d.id} onClick={() => { setSelectedDisp(d.id); setSelectedPosFilter('ALL'); setStartUid(null); setEndUid(null); setPickMode(lastAssignedByDisp[d.id] !== undefined ? 'end' : 'start'); }} className={`px-3 py-1.5 rounded-xl text-xs font-extrabold border cursor-pointer ${selectedDisp === d.id ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-200'}`}>
+                      {d.label} ({rows.filter((r) => r.dispId === d.id).length})
+                    </button>
+                  ))}
+                  <button onClick={() => { setSelectedDisp('UNASSIGNED'); setSelectedPosFilter('ALL'); setStartUid(null); setEndUid(null); }} className={`px-3 py-1.5 rounded-xl text-xs font-extrabold border cursor-pointer ${selectedDisp === 'UNASSIGNED' ? 'bg-amber-600 text-white border-amber-700' : 'bg-white text-amber-700 border-amber-200'}`}>
                     Other POS ({rows.filter((r) => r.dispId === 'UNASSIGNED').length})
                   </button>
-                </section>
+                </div>
 
-                {/* Shift Assignment Bar */}
                 <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setPickMode('start')}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-extrabold border cursor-pointer ${
-                          pickMode === 'start' ? 'bg-blue-600 text-white border-blue-700' : 'bg-slate-50 text-slate-700 border-slate-200'
-                        }`}
-                      >
-                        1. First Txn {startUid ? '✓' : ''}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setPickMode('end')}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-extrabold border cursor-pointer ${
-                          pickMode === 'end' ? 'bg-emerald-600 text-white border-emerald-700' : 'bg-slate-50 text-slate-700 border-slate-200'
-                        }`}
-                      >
-                        2. Last Txn {endUid ? '✓' : ''}
-                      </button>
+                      <button onClick={() => setPickMode('start')} className={`px-3 py-1.5 rounded-xl text-xs font-extrabold border cursor-pointer ${pickMode === 'start' ? 'bg-blue-600 text-white border-blue-700' : 'bg-slate-50 text-slate-700 border-slate-200'}`}>1. First Txn {startUid ? '✓' : ''}</button>
+                      <button onClick={() => setPickMode('end')} className={`px-3 py-1.5 rounded-xl text-xs font-extrabold border cursor-pointer ${pickMode === 'end' ? 'bg-emerald-600 text-white border-emerald-700' : 'bg-slate-50 text-slate-700 border-slate-200'}`}>2. Last Txn {endUid ? '✓' : ''}</button>
                     </div>
                     <div className="flex flex-wrap items-center gap-3 text-xs font-mono font-bold">
                       <span className="text-slate-500">{rangeInfo.items.length} txns</span>
@@ -928,286 +1289,146 @@
                       <span className="text-emerald-700">Total: {fmtINR(rangeInfo.total)}</span>
                     </div>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <input
-                      type="text"
-                      placeholder="Enter DSM Name (e.g. Rajesh)"
-                      value={dsmName}
-                      onChange={(e) => setDsmName(e.target.value)}
-                      className="flex-1 min-w-[200px] px-3 py-2 rounded-xl border border-slate-300 text-xs"
-                    />
-                    <select
-                      value={shiftType}
-                      onChange={(e) => setShiftType(e.target.value)}
-                      className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold"
-                    >
+                  <div className="flex flex-wrap gap-2">
+                    <input type="text" placeholder="Enter DSM Name (e.g. Rajesh)" value={dsmName} onChange={(e) => setDsmName(e.target.value)} className="flex-1 min-w-[200px] px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+                    <select value={shiftType} onChange={(e) => setShiftType(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold">
                       <option value="Shift 1">Shift 1 (Morning)</option>
                       <option value="Shift 2">Shift 2 (Night - 12 AM split)</option>
                     </select>
-                    <button
-                      type="button"
-                      onClick={handleAssignShift}
-                      className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold cursor-pointer"
-                    >
-                      Assign Selected Range
-                    </button>
+                    <button onClick={handleAssignShift} className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold cursor-pointer">Assign Selected Range</button>
                   </div>
                 </section>
 
-                {/* Transactions Table */}
-                <section className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-                  <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-                      <input
-                        type="text"
-                        placeholder="Search amount, Order ID, POS_ID, customer..."
-                        value={search}
-                        onChange={(e) => setSearch(e.target.value)}
-                        className="w-full sm:w-64 px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-xs"
-                      />
-                      <select
-                        value={selectedDateFilter}
-                        onChange={(e) => setSelectedDateFilter(e.target.value)}
-                        className="px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-700"
-                      >
+                <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+                  <div className="px-4 py-2.5 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input type="text" placeholder="Search amount, Order ID, POS_ID, customer..." value={search} onChange={(e) => setSearch(e.target.value)} className="w-full sm:w-64 px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-xs" />
+                      <select value={selectedDateFilter} onChange={(e) => setSelectedDateFilter(e.target.value)} className="px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-bold">
                         <option value="ALL">All Dates ({availableDates.length})</option>
-                        {availableDates.map((dk) => (
-                          <option key={dk} value={dk}>{dk}</option>
-                        ))}
+                        {availableDates.map((dk) => <option key={dk} value={dk}>{dk}</option>)}
                       </select>
-                      <select
-                        value={selectedPosFilter}
-                        onChange={(e) => setSelectedPosFilter(e.target.value)}
-                        className="px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-700"
-                      >
+                      <select value={selectedPosFilter} onChange={(e) => setSelectedPosFilter(e.target.value)} className="px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-bold">
                         <option value="ALL">All POS_IDs ({availablePosIds.length})</option>
-                        {posFilterOptions.map((opt) => (
-                          <option key={opt.value} value={opt.value}>{opt.label}</option>
-                        ))}
+                        {posFilterOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                      </select>
+                      <select value={minAmountFilter} onChange={(e) => setMinAmountFilter(Number(e.target.value))} className="px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-bold">
+                        <option value={0}>All Amounts</option>
+                        <option value={5000}>₹5,000+</option>
+                        <option value={10000}>₹10,000+</option>
+                        <option value={20000}>₹20,000+</option>
                       </select>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setSortDir((d) => (d === 'desc' ? 'asc' : 'desc'))}
-                      className="px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-700 cursor-pointer"
-                    >
-                      Sort: {sortDir === 'desc' ? 'Newest First ↓' : 'Oldest First ↑'}
+                    <button onClick={() => setSortDir((d) => (d === 'desc' ? 'asc' : d === 'asc' ? 'amount_desc' : 'desc'))} className="px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-bold cursor-pointer">
+                      Sort: {sortDir === 'desc' ? 'Newest ↓' : sortDir === 'asc' ? 'Oldest ↑' : 'Highest ₹ ↓'}
                     </button>
                   </div>
                   <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse">
+                    <table className="w-full text-left text-xs">
                       <thead>
-                        <tr className="border-b border-slate-200 bg-slate-50/70 text-[10px] font-bold uppercase text-slate-500">
-                          <th className="py-2.5 px-3">Date &amp; Time</th>
-                          <th className="py-2.5 px-3 text-right">Amount</th>
-                          <th className="py-2.5 px-3">POS ID</th>
-                          <th className="py-2.5 px-3">DSM Name</th>
-                          <th className="py-2.5 px-3">Mode</th>
-                          <th className="py-2.5 px-3">Order ID</th>
-                          <th className="py-2.5 px-3">Customer / Note</th>
+                        <tr className="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase text-slate-500">
+                          <th className="py-2 px-3">Date &amp; Time</th>
+                          <th className="py-2 px-3 text-right">Amount</th>
+                          <th className="py-2 px-3">POS ID</th>
+                          <th className="py-2 px-3">DSM Name</th>
+                          <th className="py-2 px-3">Mode</th>
+                          <th className="py-2 px-3">Order ID</th>
+                          <th className="py-2 px-3">Customer / Note</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100 text-xs">
+                      <tbody className="divide-y divide-slate-100">
                         {visibleRows.length === 0 ? (
-                          <tr>
-                            <td colSpan={7} className="py-10 text-center text-slate-400">
-                              {rows.length === 0
-                                ? 'Click "Upload Paytm CSV" above to load your settlement report.'
-                                : 'No transactions found for this dispenser.'}
-                            </td>
-                          </tr>
-                        ) : (
-                          visibleRows.map((r) => {
-                            const isStart = r.uid === startUid;
-                            const isEnd = r.uid === endUid;
-                            const inRange = selectedSet.has(r.uid);
-                            const asgn = assignedMap[r.uid];
-                            const cred = creditMap[r.uid];
-                            return (
-                              <tr
-                                key={r.uid}
-                                onClick={() => handleRowClick(r.uid)}
-                                className={`transition ${
-                                  asgn || cred
-                                    ? 'bg-slate-50/70 text-slate-400 cursor-default'
-                                    : isStart
-                                    ? 'bg-blue-100/90 cursor-pointer'
-                                    : isEnd
-                                    ? 'bg-emerald-100/90 cursor-pointer'
-                                    : inRange
-                                    ? 'bg-emerald-50/70 cursor-pointer'
-                                    : 'hover:bg-slate-50 cursor-pointer'
-                                }`}
-                              >
-                                <td className="py-2 px-3 font-mono font-bold whitespace-nowrap">
-                                  <span className="text-[10px] text-slate-400 mr-1.5">{r.dateKey}</span>
-                                  <span className={asgn || cred ? 'text-slate-400' : 'text-slate-900'}>{r.timeStr}</span>
-                                </td>
-                                <td className="py-2 px-3 text-right font-mono font-extrabold whitespace-nowrap">{fmtINR(r.amount)}</td>
-                                <td className="py-2 px-3 font-mono text-[11px] font-bold text-slate-700 whitespace-nowrap">{r.posId || '—'}</td>
-                                <td className="py-2 px-3 whitespace-nowrap">
-                                  {asgn ? (
-                                    <div className="inline-flex items-center gap-1.5">
-                                      <span className="px-2 py-0.5 rounded-md bg-slate-200 text-slate-700 text-[10px] font-bold">
-                                        {asgn.dsmName} ({asgn.shiftType})
-                                      </span>
-                                      <button
-                                        type="button"
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          setMoveModalRow(r);
-                                          const firstOther = assignments.find((a) => a.id !== asgn.id);
-                                          setMoveTargetId(firstOther?.id || '');
-                                          setMoveMode(firstOther ? 'dsm' : 'dispenser');
-                                          const otherDisp = DISPENSER_MAP.find((d) => d.id !== r.dispId);
-                                          setMoveTargetDisp(otherDisp?.id || 'DISP1');
-                                        }}
-                                        className="px-1.5 py-0.5 rounded bg-amber-100 hover:bg-amber-200 text-amber-800 text-[10px] font-bold cursor-pointer"
-                                      >
-                                        Move
-                                      </button>
-                                    </div>
-                                  ) : cred ? (
-                                    <span className="px-2 py-0.5 rounded-md bg-purple-100 text-purple-800 text-[10px] font-bold">
-                                      Credit: {cred.customerName}
-                                    </span>
+                          <tr><td colSpan={7} className="py-8 text-center text-slate-400">No transactions yet. Upload a Paytm CSV or click ↑ Restore.</td></tr>
+                        ) : visibleRows.map((r) => {
+                          const a = assignedMap[r.uid];
+                          const cr = creditMap[r.uid];
+                          const isStart = r.uid === startUid;
+                          const isEnd = r.uid === endUid;
+                          const inRange = rangeInfo.set.has(r.uid);
+                          return (
+                            <tr key={r.uid} onClick={() => handleRowClick(r.uid)} className={a ? 'bg-slate-50/70 text-slate-500' : isStart ? 'bg-blue-100 cursor-pointer' : isEnd ? 'bg-emerald-100 cursor-pointer' : inRange ? 'bg-emerald-50 cursor-pointer' : 'hover:bg-slate-50 cursor-pointer'}>
+                              <td className="py-2 px-3 font-mono whitespace-nowrap"><span className="text-[10px] text-slate-400 mr-1.5">{r.dateKey}</span><strong className={a ? 'text-slate-500' : 'text-slate-900'}>{r.timeStr}</strong></td>
+                              <td className="py-2 px-3 text-right font-mono font-extrabold whitespace-nowrap">{fmtINR(r.amount)}</td>
+                              <td className="py-2 px-3 font-mono text-[11px] font-bold whitespace-nowrap">{r.posId || '—'}</td>
+                              <td className="py-2 px-3 whitespace-nowrap">
+                                <div className="inline-flex items-center gap-1">
+                                  {a ? (
+                                    <>
+                                      <span className="px-2 py-0.5 rounded bg-slate-200 text-slate-700 text-[10px] font-bold">{a.dsmName} ({a.shiftType})</span>
+                                      <button onClick={(e) => { e.stopPropagation(); setMoveModalRow(r); setMoveTargetId(assignments.find((x) => x.id !== a.id)?.id || ''); setMoveMode('dsm'); }} className="px-1.5 py-0.5 rounded bg-amber-100 hover:bg-amber-200 text-amber-800 text-[10px] font-bold cursor-pointer">Move</button>
+                                    </>
                                   ) : isStart ? (
-                                    <span className="px-2 py-0.5 rounded-md bg-blue-600 text-white text-[10px] font-bold">FIRST TXN</span>
+                                    <span className="px-2 py-0.5 rounded bg-blue-600 text-white text-[10px] font-bold">FIRST TXN</span>
                                   ) : isEnd ? (
-                                    <span className="px-2 py-0.5 rounded-md bg-emerald-600 text-white text-[10px] font-bold">LAST TXN</span>
+                                    <span className="px-2 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-bold">LAST TXN</span>
                                   ) : (
-                                    <button
-                                      type="button"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        setMoveModalRow(r);
-                                        setMoveTargetId(assignments[0]?.id || '');
-                                        setMoveMode(assignments.length > 0 ? 'dsm' : 'dispenser');
-                                        const otherDisp = DISPENSER_MAP.find((d) => d.id !== r.dispId);
-                                        setMoveTargetDisp(otherDisp?.id || 'DISP1');
-                                      }}
-                                      className="px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-600 text-[10px] font-bold cursor-pointer"
-                                    >
-                                      Assign 1
-                                    </button>
+                                    <button onClick={(e) => { e.stopPropagation(); setMoveModalRow(r); setMoveTargetId(assignments[0]?.id || ''); setMoveMode(assignments.length > 0 ? 'dsm' : 'dispenser'); }} className="px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold cursor-pointer">Assign 1</button>
                                   )}
-                                </td>
-                                <td className="py-2 px-3 text-slate-500 whitespace-nowrap">{r.payMode}</td>
-                                <td className="py-2 px-3 font-mono text-[11px] text-slate-500 whitespace-nowrap">{r.orderId}</td>
-                                <td className="py-2 px-3 text-[11px] text-slate-600 max-w-xs truncate">
-                                  {r.customer}{r.note ? ` • ${r.note}` : ''}
-                                </td>
-                              </tr>
-                            );
-                          })
-                        )}
+                                  {cr ? (
+                                    <button onClick={(e) => { e.stopPropagation(); setCreditModalRow(r); setCreditCustName(cr.customerName); setCreditTargetAsgnId(a?.id || ''); }} className="px-1.5 py-0.5 rounded bg-purple-100 hover:bg-purple-200 text-purple-800 text-[10px] font-bold cursor-pointer">Credit: {cr.customerName}</button>
+                                  ) : (
+                                    <button onClick={(e) => { e.stopPropagation(); setCreditModalRow(r); setCreditCustName(''); setCreditTargetAsgnId(a?.id || ''); }} className="px-1.5 py-0.5 rounded bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 text-[10px] font-bold cursor-pointer">Credit</button>
+                                  )}
+                                </div>
+                              </td>
+                              <td className="py-2 px-3 whitespace-nowrap">{r.payMode}</td>
+                              <td className="py-2 px-3 font-mono text-[11px] whitespace-nowrap">{r.orderId}</td>
+                              <td className="py-2 px-3 text-[11px] max-w-xs truncate">{r.customer}{r.note ? ` • ${r.note}` : ''}</td>
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>
-                </section>
+                </div>
 
-                {/* Daily DSM Summary (Day-by-Day + Disp+TID & Bays + Totals Footer) */}
+                {/* Daily DSM Summary */}
                 <section className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
                   <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex items-center gap-2">
                       <h2 className="text-sm font-extrabold text-slate-900">Daily DSM Summary</h2>
-                      {summaryDates.length > 0 && (
-                        <div className="inline-flex items-center gap-1 bg-white border border-slate-200 rounded-xl p-1">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const idx = summaryDates.indexOf(summaryDate);
-                              if (idx > 0) setSummaryDate(summaryDates[idx - 1]);
-                            }}
-                            disabled={summaryDate === 'ALL' || summaryDates.indexOf(summaryDate) <= 0}
-                            className="px-2 py-0.5 text-[11px] font-bold text-slate-600 hover:bg-slate-100 rounded disabled:opacity-40 cursor-pointer"
-                          >
-                            ‹ Prev
-                          </button>
-                          <select
-                            value={summaryDate}
-                            onChange={(e) => setSummaryDate(e.target.value)}
-                            className="text-xs font-mono font-bold text-slate-800 bg-transparent px-1 focus:outline-none cursor-pointer"
-                          >
-                            {summaryDates.map((dk) => (
-                              <option key={dk} value={dk}>{dk}</option>
-                            ))}
-                            <option value="ALL">All Days ({summaryDates.length})</option>
-                          </select>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const idx = summaryDates.indexOf(summaryDate);
-                              if (idx >= 0 && idx < summaryDates.length - 1) setSummaryDate(summaryDates[idx + 1]);
-                            }}
-                            disabled={summaryDate === 'ALL' || summaryDates.indexOf(summaryDate) >= summaryDates.length - 1}
-                            className="px-2 py-0.5 text-[11px] font-bold text-slate-600 hover:bg-slate-100 rounded disabled:opacity-40 cursor-pointer"
-                          >
-                            Next ›
-                          </button>
-                        </div>
-                      )}
+                      <select value={summaryDate} onChange={(e) => setSummaryDate(e.target.value)} className="px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-xs font-bold">
+                        <option value="ALL">All Days ({summaryDates.length})</option>
+                        {summaryDates.map((dk) => <option key={dk} value={dk}>{dk}</option>)}
+                      </select>
                     </div>
-                    <span className="text-xs font-mono font-bold text-emerald-700">
-                      {summaryDate === 'ALL' ? 'All Days Total' : `${summaryDate} Total`}: {fmtINR(summaryTotals.total)}
-                    </span>
+                    <span className="text-xs font-mono font-bold text-emerald-700">Total: {fmtINR(summaryTotals.tot)}</span>
                   </div>
                   <div className="overflow-x-auto">
                     <table className="w-full text-left border-collapse text-xs">
                       <thead>
                         <tr className="border-b border-slate-200 bg-slate-50/70 text-[10px] font-bold uppercase text-slate-500">
-                          <th className="py-2 px-3">DSM Name</th>
-                          <th className="py-2 px-3">Date</th>
-                          <th className="py-2 px-3">Dispenser</th>
-                          <th className="py-2 px-3">Shift</th>
-                          <th className="py-2 px-3 text-right">Disp + TID</th>
-                          <th className="py-2 px-3 text-right">Bays</th>
-                          <th className="py-2 px-3 text-right">Before 12</th>
-                          <th className="py-2 px-3 text-right">After 12</th>
-                          <th className="py-2 px-3 text-right">Total</th>
-                          <th className="py-2 px-3 text-right">Action</th>
+                          <th className="py-2 px-3">DSM Name</th><th className="py-2 px-3">Date</th><th className="py-2 px-3">Dispenser</th><th className="py-2 px-3">Shift</th>
+                          <th className="py-2 px-3 text-right">Disp + TID</th><th className="py-2 px-3 text-right">Bays</th>
+                          <th className="py-2 px-3 text-right">Before 12</th><th className="py-2 px-3 text-right">After 12</th><th className="py-2 px-3 text-right">Total</th><th className="py-2 px-3 text-right">Action</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
-                        {summaryBreakdownRows.length === 0 ? (
-                          <tr><td colSpan={10} className="py-6 text-center text-slate-400">No DSM shifts assigned for this day.</td></tr>
-                        ) : (
-                          summaryBreakdownRows.map((a) => (
+                        {filteredAssignments.length === 0 ? <tr><td colSpan={10} className="py-6 text-center text-slate-400">No DSM shifts assigned yet.</td></tr> : filteredAssignments.map((a) => {
+                          let dt = 0; let by = 0;
+                          (a.uids || []).forEach((u) => { const r = rows.find((x) => x.uid === u); if (!r) return; if ((r.posId || '').toLowerCase().includes('bay')) by += r.amount; else dt += r.amount; });
+                          return (
                             <tr key={a.id} className="hover:bg-slate-50">
-                              <td className="py-2 px-3 font-bold text-slate-900">{a.dsmName}</td>
-                              <td className="py-2 px-3 font-mono text-slate-600">{a.dateKey}</td>
-                              <td className="py-2 px-3 text-slate-700">{getDispenserLabel(a.dispId)}</td>
-                              <td className="py-2 px-3 text-slate-600">{a.shiftType}</td>
-                              <td className="py-2 px-3 text-right font-mono text-slate-700">{fmtINR(a.dispTid)}</td>
-                              <td className="py-2 px-3 text-right font-mono text-purple-700">{a.bays > 0 ? fmtINR(a.bays) : '—'}</td>
+                              <td className="py-2 px-3 font-bold">{a.dsmName}</td><td className="py-2 px-3 font-mono text-slate-600">{a.dateKey}</td><td className="py-2 px-3">{getDispenserLabel(a.dispId)}</td><td className="py-2 px-3">{a.shiftType}</td>
+                              <td className="py-2 px-3 text-right font-mono">{fmtINR(dt)}</td>
+                              <td className="py-2 px-3 text-right font-mono text-purple-700">{by > 0 ? fmtINR(by) : '—'}</td>
                               <td className="py-2 px-3 text-right font-mono text-blue-700">{fmtINR(a.before12)}</td>
                               <td className="py-2 px-3 text-right font-mono text-amber-700">{fmtINR(a.after12)}</td>
                               <td className="py-2 px-3 text-right font-mono font-extrabold text-emerald-700">{fmtINR(a.total)}</td>
-                              <td className="py-2 px-3 text-right">
-                                <button
-                                  type="button"
-                                  onClick={() => handleRemoveAssignment(a.id)}
-                                  className="text-rose-600 hover:underline font-bold cursor-pointer"
-                                >
-                                  Remove
-                                </button>
-                              </td>
+                              <td className="py-2 px-3 text-right"><button onClick={() => setAssignments((p) => p.filter((x) => x.id !== a.id))} className="text-rose-600 hover:underline font-bold cursor-pointer">Remove</button></td>
                             </tr>
-                          ))
-                        )}
+                          );
+                        })}
                       </tbody>
-                      {summaryBreakdownRows.length > 0 && (
-                        <tfoot>
-                          <tr className="border-t-2 border-slate-300 bg-slate-50 font-mono text-xs font-extrabold">
-                            <td colSpan={4} className="py-2.5 px-3 font-sans uppercase text-slate-700">
-                              {summaryDate === 'ALL' ? 'Grand Total (All Days)' : `Day Total (${summaryDate})`}
-                            </td>
-                            <td className="py-2.5 px-3 text-right text-slate-800">{fmtINR(summaryTotals.dispTid)}</td>
-                            <td className="py-2.5 px-3 text-right text-purple-700">{fmtINR(summaryTotals.bays)}</td>
-                            <td className="py-2.5 px-3 text-right text-blue-700">{fmtINR(summaryTotals.before12)}</td>
-                            <td className="py-2.5 px-3 text-right text-amber-700">{fmtINR(summaryTotals.after12)}</td>
-                            <td className="py-2.5 px-3 text-right text-emerald-700">{fmtINR(summaryTotals.total)}</td>
-                            <td></td>
+                      {filteredAssignments.length > 0 && (
+                        <tfoot className="bg-slate-50 border-t-2 border-slate-200 font-mono font-extrabold">
+                          <tr>
+                            <td colSpan={4} className="py-2 px-3 font-sans">TOTAL</td>
+                            <td className="py-2 px-3 text-right">{fmtINR(summaryTotals.dispTid)}</td>
+                            <td className="py-2 px-3 text-right text-purple-700">{fmtINR(summaryTotals.bays)}</td>
+                            <td className="py-2 px-3 text-right text-blue-700">{fmtINR(summaryTotals.b12)}</td>
+                            <td className="py-2 px-3 text-right text-amber-700">{fmtINR(summaryTotals.a12)}</td>
+                            <td className="py-2 px-3 text-right text-emerald-700">{fmtINR(summaryTotals.tot)}</td>
+                            <td />
                           </tr>
                         </tfoot>
                       )}
@@ -1219,49 +1440,41 @@
 
             {activeTab === 'unassigned' && (
               <section className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-                <div className="px-4 py-3 border-b border-slate-200 bg-amber-50/70 flex items-center justify-between">
-                  <h2 className="text-sm font-extrabold text-amber-950">Unassigned Payments</h2>
-                  <span className="text-xs font-mono font-extrabold text-amber-900">{fmtINR(totals.unassignedTotal)}</span>
+                <div className="px-4 py-3 border-b border-slate-200 bg-amber-50/70 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-sm font-extrabold text-amber-950">Unassigned Payments</h2>
+                    <span className="text-xs font-mono font-bold text-amber-900">{fmtINR(totals.unassigned)}</span>
+                  </div>
+                  {oldUnassignedDates.length > 0 && (
+                    <div className="flex items-center gap-2">
+                      <select value={deleteUnassignedDate} onChange={(e) => setDeleteUnassignedDate(e.target.value)} className="px-2.5 py-1.5 rounded-lg border border-rose-300 bg-white text-xs font-bold text-rose-800">
+                        <option value="">Old Date to Clear…</option>
+                        {oldUnassignedDates.map((dk) => <option key={dk} value={dk}>{dk}</option>)}
+                      </select>
+                      <button onClick={handleDeleteOldDate} disabled={!deleteUnassignedDate} className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-40 text-white text-xs font-bold cursor-pointer">Delete Date</button>
+                    </div>
+                  )}
                 </div>
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-xs">
-                    <thead>
-                      <tr className="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase text-slate-500">
-                        <th className="py-2.5 px-3">Date &amp; Time</th>
-                        <th className="py-2.5 px-3">Dispenser</th>
-                        <th className="py-2.5 px-3">POS_ID</th>
-                        <th className="py-2.5 px-3">Mode</th>
-                        <th className="py-2.5 px-3 text-right">Amount</th>
-                        <th className="py-2.5 px-3">Order ID</th>
-                        <th className="py-2.5 px-3">Customer / Note</th>
-                        <th className="py-2.5 px-3 text-right">Action</th>
-                      </tr>
-                    </thead>
+                  <table className="w-full text-left text-xs">
+                    <thead><tr className="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase text-slate-500"><th className="py-2 px-3">Date &amp; Time</th><th className="py-2 px-3">Dispenser</th><th className="py-2 px-3">POS_ID</th><th className="py-2 px-3 text-right">Amount</th><th className="py-2 px-3">Actions</th></tr></thead>
                     <tbody className="divide-y divide-slate-100">
-                      {unassignedRows.length === 0 ? (
-                        <tr><td colSpan={8} className="py-10 text-center text-slate-400">All transactions are assigned!</td></tr>
-                      ) : (
-                        unassignedRows.map((r) => (
+                      {unassignedRows.length === 0 ? <tr><td colSpan={5} className="py-8 text-center text-slate-400">All transactions are assigned!</td></tr> : unassignedRows.map((r) => {
+                        const isOld = latestDateKey && r.dateKey < latestDateKey;
+                        return (
                           <tr key={r.uid} className="hover:bg-slate-50">
                             <td className="py-2 px-3 font-mono whitespace-nowrap"><span className="text-slate-400 mr-1.5">{r.dateKey}</span>{r.timeStr}</td>
-                            <td className="py-2 px-3 font-semibold text-slate-700 whitespace-nowrap">{getDispenserLabel(r.dispId)}</td>
-                            <td className="py-2 px-3 font-mono text-[11px] font-bold text-slate-700 whitespace-nowrap">{r.posId || '—'}</td>
-                            <td className="py-2 px-3 text-slate-500 whitespace-nowrap">{r.payMode}</td>
-                            <td className="py-2 px-3 text-right font-mono font-extrabold text-slate-900 whitespace-nowrap">{fmtINR(r.amount)}</td>
-                            <td className="py-2 px-3 font-mono text-[11px] text-slate-500 whitespace-nowrap">{r.orderId}</td>
-                            <td className="py-2 px-3 text-[11px] text-slate-600 max-w-xs truncate">{r.customer}{r.note ? ` • ${r.note}` : ''}</td>
-                            <td className="py-2 px-3 text-right whitespace-nowrap">
-                              <button
-                                type="button"
-                                onClick={() => { setCreditModalRow(r); setCreditCustName(r.customer || ''); }}
-                                className="px-2 py-1 rounded-lg bg-purple-100 hover:bg-purple-200 text-purple-800 text-[10px] font-bold cursor-pointer"
-                              >
-                                Credit
-                              </button>
+                            <td className="py-2 px-3 font-semibold">{getDispenserLabel(r.dispId)}</td>
+                            <td className="py-2 px-3 font-mono text-[11px]">{r.posId || '—'}</td>
+                            <td className="py-2 px-3 text-right font-mono font-extrabold">{fmtINR(r.amount)}</td>
+                            <td className="py-2 px-3 whitespace-nowrap flex items-center gap-1.5">
+                              <button onClick={() => { setMoveModalRow(r); setMoveTargetId(assignments[0]?.id || ''); setMoveMode(assignments.length > 0 ? 'dsm' : 'dispenser'); }} className="px-2 py-0.5 rounded bg-amber-100 hover:bg-amber-200 text-amber-800 text-[10px] font-bold cursor-pointer">Move</button>
+                              <button onClick={() => { setCreditModalRow(r); setCreditCustName(creditMap[r.uid]?.customerName || ''); setCreditTargetAsgnId(''); }} className="px-2 py-0.5 rounded bg-purple-100 hover:bg-purple-200 text-purple-800 text-[10px] font-bold cursor-pointer">Credit</button>
+                              {isOld && <button onClick={() => handleDeleteOldRow(r.uid)} className="px-2 py-0.5 rounded bg-rose-100 hover:bg-rose-200 text-rose-800 text-[10px] font-bold cursor-pointer">Delete</button>}
                             </td>
                           </tr>
-                        ))
-                      )}
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -1270,45 +1483,23 @@
 
             {activeTab === 'credit' && (
               <section className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-                <div className="px-4 py-3 border-b border-slate-200 bg-purple-50/70 flex items-center justify-between">
-                  <h2 className="text-sm font-extrabold text-purple-950">Credit Customer Payments</h2>
+                <div className="px-4 py-3 border-b border-slate-200 bg-purple-50 flex items-center justify-between">
+                  <h2 className="text-sm font-extrabold text-purple-950">Credit Customer Receipts</h2>
                   <span className="text-xs font-mono font-extrabold text-purple-900">Total: {fmtINR(creditTotal)}</span>
                 </div>
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-xs">
-                    <thead>
-                      <tr className="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase text-slate-500">
-                        <th className="py-2.5 px-3">Date &amp; Time</th>
-                        <th className="py-2.5 px-3">Customer Name</th>
-                        <th className="py-2.5 px-3">POS_ID</th>
-                        <th className="py-2.5 px-3 text-right">Amount</th>
-                        <th className="py-2.5 px-3">Order ID</th>
-                        <th className="py-2.5 px-3 text-right">Action</th>
-                      </tr>
-                    </thead>
+                  <table className="w-full text-left text-xs">
+                    <thead><tr className="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase text-slate-500"><th className="py-2 px-3">Date &amp; Time</th><th className="py-2 px-3">Customer</th><th className="py-2 px-3">DSM</th><th className="py-2 px-3 text-right">Amount</th><th className="py-2 px-3 text-right">Action</th></tr></thead>
                     <tbody className="divide-y divide-slate-100">
-                      {creditEntries.length === 0 ? (
-                        <tr><td colSpan={6} className="py-10 text-center text-slate-400">No credit customer payments assigned yet.</td></tr>
-                      ) : (
-                        creditEntries.map((c) => (
-                          <tr key={c.uid} className="hover:bg-slate-50">
-                            <td className="py-2 px-3 font-mono whitespace-nowrap"><span className="text-slate-400 mr-1.5">{c.dateKey}</span>{c.timeStr}</td>
-                            <td className="py-2 px-3 font-bold text-slate-900">{c.customerName}</td>
-                            <td className="py-2 px-3 font-mono text-[11px] text-slate-600">{c.posId || '—'}</td>
-                            <td className="py-2 px-3 text-right font-mono font-extrabold text-purple-700">{fmtINR(c.amount)}</td>
-                            <td className="py-2 px-3 font-mono text-[11px] text-slate-500">{c.orderId}</td>
-                            <td className="py-2 px-3 text-right">
-                              <button
-                                type="button"
-                                onClick={() => handleRemoveCreditEntry(c.uid)}
-                                className="text-rose-600 hover:underline font-bold cursor-pointer"
-                              >
-                                Undo
-                              </button>
-                            </td>
-                          </tr>
-                        ))
-                      )}
+                      {creditEntries.length === 0 ? <tr><td colSpan={5} className="py-8 text-center text-slate-400">No credit customer entries tagged yet.</td></tr> : creditEntries.map((c) => (
+                        <tr key={c.uid} className="hover:bg-slate-50">
+                          <td className="py-2 px-3 font-mono whitespace-nowrap">{c.dateKey} {c.timeStr}</td>
+                          <td className="py-2 px-3 font-bold text-purple-900">{c.customerName}</td>
+                          <td className="py-2 px-3">{c.dsmName || 'Unassigned'}</td>
+                          <td className="py-2 px-3 text-right font-mono font-extrabold">{fmtINR(c.amount)}</td>
+                          <td className="py-2 px-3 text-right"><button onClick={() => handleRemoveCredit(c.uid)} className="text-rose-600 hover:underline font-bold cursor-pointer">Undo</button></td>
+                        </tr>
+                      ))}
                     </tbody>
                   </table>
                 </div>
@@ -1317,35 +1508,14 @@
 
             {activeTab === 'monthly' && (
               <section className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-                <div className="px-4 py-3 border-b border-slate-200 bg-slate-50">
-                  <h2 className="text-sm font-extrabold text-slate-900">Monthly Bank Credit Reconciliation</h2>
-                  <p className="text-[11px] text-slate-500">Formula: Expected Bank Credit = Previous Day's After 12 AM + Today's Before 12 AM</p>
-                </div>
+                <div className="px-4 py-3 border-b border-slate-200 bg-slate-50"><h2 className="text-sm font-extrabold">Monthly Bank Credit Reconciliation</h2><p className="text-[11px] text-slate-500">Expected Bank Credit = Prev. After 12 AM + Today Before 12 AM</p></div>
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-xs">
-                    <thead>
-                      <tr className="border-b border-slate-200 bg-slate-50/70 text-[10px] font-bold uppercase text-slate-500">
-                        <th className="py-2.5 px-3">Date</th>
-                        <th className="py-2.5 px-3 text-right">Prev. After 12 AM</th>
-                        <th className="py-2.5 px-3 text-right">Today Before 12 AM</th>
-                        <th className="py-2.5 px-3 text-right">Expected Bank Credit</th>
-                        <th className="py-2.5 px-3 text-right">Today After 12 AM (Carry Next Day)</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 font-mono">
-                      {monthlyBankRows.length === 0 ? (
-                        <tr><td colSpan={5} className="py-10 text-center font-sans text-slate-400">Assign DSM shifts to build your daily &amp; monthly bank reconciliation.</td></tr>
-                      ) : (
-                        monthlyBankRows.map((m) => (
-                          <tr key={m.dateKey} className="hover:bg-slate-50">
-                            <td className="py-2 px-3 font-bold text-slate-900">{m.dateKey}</td>
-                            <td className="py-2 px-3 text-right text-amber-700">{fmtINR(m.prevAfter12)}</td>
-                            <td className="py-2 px-3 text-right text-blue-700">{fmtINR(m.todayBefore12)}</td>
-                            <td className="py-2 px-3 text-right font-extrabold text-emerald-700">{fmtINR(m.expectedCredit)}</td>
-                            <td className="py-2 px-3 text-right text-slate-500">{fmtINR(m.todayAfter12)}</td>
-                          </tr>
-                        ))
-                      )}
+                  <table className="w-full text-left text-xs font-mono">
+                    <thead><tr className="border-b border-slate-200 bg-slate-50 text-[10px] font-sans font-bold uppercase text-slate-500"><th className="py-2 px-3">Date</th><th className="py-2 px-3 text-right">Prev. After 12 AM</th><th className="py-2 px-3 text-right">Today Before 12 AM</th><th className="py-2 px-3 text-right">Expected Credit</th><th className="py-2 px-3 text-right">Today After 12 AM</th></tr></thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {monthlyBankRows.length === 0 ? <tr><td colSpan={5} className="py-8 text-center font-sans text-slate-400">Assign DSM shifts to view your bank reconciliation.</td></tr> : monthlyBankRows.map((m) => (
+                        <tr key={m.dateKey}><td className="py-2 px-3 font-bold">{m.dateKey}</td><td className="py-2 px-3 text-right text-amber-700">{fmtINR(m.prevAfter12)}</td><td className="py-2 px-3 text-right text-blue-700">{fmtINR(m.todayBefore12)}</td><td className="py-2 px-3 text-right font-extrabold text-emerald-700">{fmtINR(m.expectedCredit)}</td><td className="py-2 px-3 text-right text-slate-500">{fmtINR(m.todayAfter12)}</td></tr>
+                      ))}
                     </tbody>
                   </table>
                 </div>
@@ -1353,89 +1523,42 @@
             )}
           </main>
 
-          {/* Modal: Move Payment */}
           {moveModalRow && (
             <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
-              <div className="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-5 shadow-xl space-y-4">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-extrabold text-slate-900">Move Payment</h3>
-                  <button type="button" onClick={() => setMoveModalRow(null)} className="text-slate-400 hover:text-slate-700 font-bold text-xs cursor-pointer">Close</button>
-                </div>
-                <div className="bg-slate-50 rounded-xl p-3 border border-slate-200 text-xs space-y-1">
-                  <div className="font-mono font-extrabold text-base text-slate-900">{fmtINR(moveModalRow.amount)}</div>
-                  <div className="text-slate-600">{moveModalRow.dateKey} {moveModalRow.timeStr} • POS: <strong>{moveModalRow.posId || '—'}</strong></div>
-                  <div className="text-slate-500 truncate">{moveModalRow.customer || moveModalRow.orderId}</div>
-                </div>
+              <div className="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-5 space-y-4">
+                <div className="flex justify-between items-center"><h3 className="text-sm font-extrabold">Move Payment ({fmtINR(moveModalRow.amount)})</h3><button onClick={() => setMoveModalRow(null)} className="text-xs text-slate-500 font-bold cursor-pointer">Close</button></div>
                 <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setMoveMode('dsm')}
-                    className={`px-3 py-2 rounded-xl text-xs font-extrabold border cursor-pointer ${moveMode === 'dsm' ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-50 text-slate-700 border-slate-200'}`}
-                  >
-                    To Checked DSM
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setMoveMode('dispenser')}
-                    className={`px-3 py-2 rounded-xl text-xs font-extrabold border cursor-pointer ${moveMode === 'dispenser' ? 'bg-amber-600 text-white border-amber-700' : 'bg-slate-50 text-slate-700 border-slate-200'}`}
-                  >
-                    To Dispenser (Unassigned)
-                  </button>
+                  <button onClick={() => setMoveMode('dsm')} className={`px-3 py-2 rounded-xl text-xs font-extrabold border cursor-pointer ${moveMode === 'dsm' ? 'bg-slate-900 text-white' : 'bg-slate-50'}`}>To Checked DSM</button>
+                  <button onClick={() => setMoveMode('dispenser')} className={`px-3 py-2 rounded-xl text-xs font-extrabold border cursor-pointer ${moveMode === 'dispenser' ? 'bg-amber-600 text-white' : 'bg-slate-50'}`}>To Dispenser</button>
                 </div>
                 {moveMode === 'dsm' ? (
-                  assignments.length === 0 ? (
-                    <p className="text-xs text-amber-700 font-semibold">No DSM shifts checked yet. Switch to To Dispenser (Unassigned).</p>
-                  ) : (
-                    <select value={moveTargetId} onChange={(e) => setMoveTargetId(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold">
-                      {assignments.map((a) => (
-                        <option key={a.id} value={a.id}>{a.dsmName} — {getDispenserLabel(a.dispId)} — {a.shiftType} ({a.dateKey})</option>
-                      ))}
-                    </select>
-                  )
+                  <select value={moveTargetId} onChange={(e) => setMoveTargetId(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold">
+                    {assignments.map((a) => <option key={a.id} value={a.id}>{a.dsmName} — {getDispenserLabel(a.dispId)} — {a.shiftType}</option>)}
+                  </select>
                 ) : (
-                  <select value={moveTargetDisp} onChange={(e) => setMoveTargetDisp(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold">
-                    {DISPENSER_MAP.map((d) => (<option key={d.id} value={d.id}>{d.label}</option>))}
+                  <select value={moveTargetDisp} onChange={(e) => setMoveTargetDisp(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold">
+                    {DISPENSER_MAP.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
                     <option value="UNASSIGNED">Other POS</option>
                   </select>
                 )}
-                <div className="flex items-center justify-end gap-2 pt-1">
-                  <button type="button" onClick={() => setMoveModalRow(null)} className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer">Cancel</button>
-                  {(moveMode === 'dispenser' || assignments.length > 0) && (
-                    <button type="button" onClick={handleMoveTransaction} className="px-4 py-2 rounded-xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer">
-                      {moveMode === 'dispenser' ? 'Send to Dispenser' : 'Move Payment'}
-                    </button>
-                  )}
-                </div>
+                <div className="flex justify-end gap-2"><button onClick={() => setMoveModalRow(null)} className="px-4 py-2 text-xs font-bold cursor-pointer">Cancel</button><button onClick={handleMoveTransaction} className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold cursor-pointer">Save</button></div>
               </div>
             </div>
           )}
 
-          {/* Modal: Assign to Credit Customer */}
           {creditModalRow && (
             <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
-              <div className="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-5 shadow-xl space-y-4">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-extrabold text-slate-900">Assign to Credit Customer</h3>
-                  <button type="button" onClick={() => setCreditModalRow(null)} className="text-slate-400 hover:text-slate-700 font-bold text-xs cursor-pointer">Close</button>
+              <div className="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-5 space-y-4">
+                <div className="flex justify-between items-center"><h3 className="text-sm font-extrabold">Assign to Credit Customer ({fmtINR(creditModalRow.amount)})</h3><button onClick={() => setCreditModalRow(null)} className="text-xs text-slate-500 font-bold cursor-pointer">Close</button></div>
+                <input type="text" placeholder="Credit Customer Name" value={creditCustName} onChange={(e) => setCreditCustName(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold" />
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-slate-600">Link to DSM Shift (Optional):</label>
+                  <select value={creditTargetAsgnId} onChange={(e) => setCreditTargetAsgnId(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold">
+                    <option value="">Keep Unassigned for now</option>
+                    {assignments.map((a) => <option key={a.id} value={a.id}>{a.dsmName} — {getDispenserLabel(a.dispId)} — {a.shiftType}</option>)}
+                  </select>
                 </div>
-                <div className="bg-purple-50 rounded-xl p-3 border border-purple-200 text-xs space-y-1">
-                  <div className="font-mono font-extrabold text-base text-purple-900">{fmtINR(creditModalRow.amount)}</div>
-                  <div className="text-purple-800">{creditModalRow.dateKey} {creditModalRow.timeStr} • POS: <strong>{creditModalRow.posId || '—'}</strong></div>
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-700 block">Credit Customer Name:</label>
-                  <input
-                    type="text"
-                    value={creditCustName}
-                    onChange={(e) => setCreditCustName(e.target.value)}
-                    placeholder="e.g. Sharma Transport"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
-                  />
-                </div>
-                <div className="flex items-center justify-end gap-2 pt-1">
-                  <button type="button" onClick={() => setCreditModalRow(null)} className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer">Cancel</button>
-                  <button type="button" onClick={handleAssignToCredit} className="px-4 py-2 rounded-xl text-xs font-extrabold bg-purple-600 hover:bg-purple-500 text-white cursor-pointer">Save Credit Entry</button>
-                </div>
+                <div className="flex justify-end gap-2"><button onClick={() => setCreditModalRow(null)} className="px-4 py-2 text-xs font-bold cursor-pointer">Cancel</button><button onClick={handleSaveCredit} className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-extrabold cursor-pointer">Save Credit</button></div>
               </div>
             </div>
           )}
@@ -1443,8 +1566,43 @@
       );
     }
 
-    const root = ReactDOM.createRoot(document.getElementById('root'));
-    root.render(<App />);
+    // ============================================================================
+    // 5. STATION HUB LANDING PAGE
+    // ============================================================================
+    function StationHub() {
+      const [view, setView] = useState('hub');
+      if (view === 'dsr') return <QuickDSRApp onGoHub={() => setView('hub')} />;
+      if (view === 'paytm') return <PaytmReconcilerApp onGoHub={() => setView('hub')} />;
+      return (
+        <div className="min-h-screen bg-slate-100 flex flex-col">
+          <header className="bg-white border-b border-slate-200 px-4 py-4">
+            <div className="max-w-4xl mx-auto flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-slate-900 text-white flex items-center justify-center font-extrabold text-sm">SH</div>
+                <div><h1 className="text-base font-extrabold">Station Hub</h1><p className="text-[11px] text-slate-500">QuickDSR &amp; Paytm Reconciler</p></div>
+              </div>
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold"><CloudIcon className="w-3.5 h-3.5" /><span>Netlify Cloud</span></span>
+            </div>
+          </header>
+          <main className="flex-1 flex items-center justify-center p-4">
+            <div className="max-w-3xl w-full grid sm:grid-cols-2 gap-4">
+              <button onClick={() => setView('dsr')} className="text-left bg-white p-6 rounded-2xl border border-slate-200 hover:border-emerald-400 shadow-sm cursor-pointer space-y-2">
+                <div className="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center"><FuelIcon className="w-6 h-6" /></div>
+                <h2 className="text-lg font-extrabold text-slate-900">QuickDSR</h2>
+                <p className="text-xs text-slate-500">Your exact QuickDSR app (Quick Entry, Register, Meters, Rollover &amp; Backup/Restore) without the PIN bar.</p>
+              </button>
+              <button onClick={() => setView('paytm')} className="text-left bg-white p-6 rounded-2xl border border-slate-200 hover:border-slate-400 shadow-sm cursor-pointer space-y-2">
+                <div className="w-11 h-11 rounded-xl bg-slate-900 text-white flex items-center justify-center font-extrabold text-lg">₹</div>
+                <h2 className="text-lg font-extrabold text-slate-900">Paytm Reconciler</h2>
+                <p className="text-xs text-slate-500">Dispenser &amp; shift settlement reconciler with matching light header and arrow Backup/Restore icons.</p>
+              </button>
+            </div>
+          </main>
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById('root')).render(<StationHub />);
   </script>
 </body>
 </html>
